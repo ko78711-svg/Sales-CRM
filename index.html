@@ -9,19 +9,15 @@
   <meta name="apple-mobile-web-app-title" content="商用車CRM" />
   <title>商用車業務個人管理系統 CRM 正式版</title>
 
-  <!-- Tailwind CSS & Lucide Icons -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- SheetJS (真實 .xlsx / .csv 讀寫引擎) -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- 外部套件採 defer 載入，避免阻塞首頁 HTML 解析 -->
+  <script defer src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 
-  <!-- Firebase v10 Compat SDK (支援單檔直接連接 Auth / Firestore / Storage / Messaging) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     body {
       font-family: 'Inter', 'Noto Sans TC', sans-serif;
@@ -76,7 +72,7 @@
           <span class="hidden md:inline text-slate-200">雲端連線</span>
         </button>
         <!-- 自訂選單管理 -->
-        <button onclick="openModal('optionsModal')" title="9 大自訂選單管理"
+        <button onclick="openCustomOptionsModal()" title="系統資料自訂義"
           class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition flex items-center gap-1 text-xs">
           <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
           <span class="hidden md:inline">選單</span>
@@ -306,6 +302,21 @@
       const dt = new Date(`${dateStr}T00:00:00+08:00`);
       dt.setDate(dt.getDate() + days);
       return dt.toISOString().slice(0, 10);
+    }
+
+    // 保險期間：生效日加一個日曆年，再往前一天（例如 2026-01-01 -> 2026-12-31）
+    function getInsuranceExpiryDate(startDateStr) {
+      if (!startDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(startDateStr)) return '';
+      const [year, month, day] = startDateStr.split('-').map(Number);
+      const nextYearDate = new Date(Date.UTC(year + 1, month - 1, day));
+      nextYearDate.setUTCDate(nextYearDate.getUTCDate() - 1);
+      return nextYearDate.toISOString().slice(0, 10);
+    }
+
+    function updateInsuranceExpiry(startId, endId) {
+      const start = document.getElementById(startId);
+      const end = document.getElementById(endId);
+      if (start && end && start.value) end.value = getInsuranceExpiryDate(start.value);
     }
 
     function diffDaysFromToday(targetDateStr) {
@@ -718,16 +729,35 @@
 
     let state = loadDemoState();
 
+    function normalizeAppState(candidate) {
+      // 舊版或不完整的本機資料不可讓啟動流程中斷；缺少欄位時以預設結構補齊，保留既有資料。
+      const defaults = buildDemoDataset();
+      const data = candidate && typeof candidate === 'object' ? candidate : {};
+      const arrayKeys = ['customers', 'contacts', 'visits', 'salesCases', 'vehicles', 'insurancePolicies', 'attachments', 'notifications'];
+      arrayKeys.forEach(key => {
+        if (!Array.isArray(data[key])) data[key] = Array.isArray(defaults[key]) ? defaults[key] : [];
+      });
+      data.settings = { ...defaults.settings, ...(data.settings && typeof data.settings === 'object' ? data.settings : {}) };
+      const defaultOptions = getDefaultCustomOptions();
+      const savedOptions = data.customOptions && typeof data.customOptions === 'object' ? data.customOptions : {};
+      data.customOptions = { ...defaultOptions, ...savedOptions };
+      Object.keys(defaultOptions).forEach(key => {
+        if (!Array.isArray(data.customOptions[key])) data.customOptions[key] = defaultOptions[key];
+      });
+      return data;
+    }
+
     function loadDemoState() {
       try {
         const raw = localStorage.getItem(DEMO_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.customers && parsed.customOptions) return parsed;
-        }
-      } catch (e) {}
-      const init = buildDemoDataset();
-      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(init));
+        if (raw) return normalizeAppState(JSON.parse(raw));
+      } catch (e) {
+        console.warn('讀取本機資料失敗，改用預設展示資料：', e);
+      }
+      const init = normalizeAppState(buildDemoDataset());
+      try { localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(init)); } catch (e) {
+        console.warn('瀏覽器未允許本機儲存，將以暫存展示資料啟動：', e);
+      }
       return init;
     }
 
@@ -751,6 +781,27 @@
         } catch (e) {
           showToast('本機儲存空間已滿，建議匯出 JSON 備份', 'error');
         }
+      }
+    }
+
+    // 儲存系統設定與 9 大自訂選單；本地與 Firebase 模式皆可用。
+    async function persistSettingsAndOptions() {
+      try {
+        if (cloud.isCloudMode && cloud.db && cloud.user) {
+          await cloud.db.collection('users').doc(cloud.user.uid).set({
+            ownerId: cloud.user.uid,
+            settings: state.settings,
+            customOptions: state.customOptions,
+            updatedAtServer: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+        } else {
+          localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+        }
+        return true;
+      } catch (err) {
+        console.error('儲存系統設定／自訂選單失敗：', err);
+        showToast(`系統資料儲存失敗：${err.message || '請檢查儲存空間或雲端權限'}`, 'error');
+        return false;
       }
     }
 
@@ -959,7 +1010,7 @@
         if (st.code === 'EXPIRED') {
           generated.push({
             id: `rem_pol_exp_${p.id}`,
-            title: `車輛保險已到期：${veh?.licensePlate || p.policyNumber}`,
+            title: `車輛保險已到期：${veh?.licensePlate || p.vehiclePlate || p.policyNumber}`,
             desc: `${cust?.companyName || ''}・${p.insurer} 已於 ${p.expiryDate} 到期，請盡速辦理續保`,
             targetTab: 'insurance',
             targetId: p.id,
@@ -968,7 +1019,7 @@
         } else if (st.code === 'SOON') {
           generated.push({
             id: `rem_pol_soon_${p.id}`,
-            title: `車輛保險即將到期（${st.label}）：${veh?.licensePlate || p.policyNumber}`,
+            title: `車輛保險即將到期（${st.label}）：${veh?.licensePlate || p.vehiclePlate || p.policyNumber}`,
             desc: `${cust?.companyName || ''}・${p.insurer} 將於 ${p.expiryDate} 到期`,
             targetTab: 'insurance',
             targetId: p.id,
@@ -1057,6 +1108,13 @@
       openModal('confirmModal');
     }
 
+    function safeCreateIcons() {
+      // 圖示 CDN 載入失敗時，不可因此阻止首頁與主要功能顯示。
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
     function openModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
@@ -1066,12 +1124,29 @@
       if (id === 'optionsModal') renderOptionsModal();
       if (id === 'excelModal') renderExcelModal();
       if (id === 'securityModal') renderSecurityModal();
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeModal(id) {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
+    }
+
+    function openCustomOptionsModal() {
+      const modal = document.getElementById('optionsModal');
+      if (!modal) {
+        showToast('找不到自訂選單視窗，請重新載入頁面', 'error');
+        return;
+      }
+      try {
+        modal.classList.remove('hidden');
+        renderOptionsModal();
+        safeCreateIcons();
+        showToast('已開啟系統資料自訂選單');
+      } catch (err) {
+        console.error('開啟系統資料自訂選單失敗：', err);
+        showToast(`自訂選單開啟失敗：${err.message || '請查看主控台錯誤訊息'}`, 'error');
+      }
     }
 
     function switchMainTab(tab, options = {}) {
@@ -1119,7 +1194,7 @@
       else if (ui.mainTab === 'cases') main.innerHTML = renderCasesView();
       else if (ui.mainTab === 'insurance') main.innerHTML = renderInsuranceView();
 
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     // ---------- 7.1 首頁儀表板 ----------
@@ -1265,13 +1340,14 @@
               ${urgentPolicies.map(({ policy, status }) => {
                 const cust = state.customers.find(c => c.id === policy.customerId);
                 const veh = state.vehicles.find(v => v.id === policy.vehicleId);
+                const plate = veh?.licensePlate || policy.vehiclePlate || '未填車牌';
                 return `
                   <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs font-bold px-2 py-0.5 rounded-md ${status.badgeClass}">${status.label}</span>
-                        <span class="font-bold text-sm text-slate-900">${escapeHtml(veh?.licensePlate || '未領牌')}</span>
-                        <span class="text-xs text-slate-500">（${escapeHtml(cust?.companyName || '')}）</span>
+                        <span class="font-bold text-sm text-slate-900">${escapeHtml(plate)}</span>
+                        <span class="text-xs text-slate-500">（${escapeHtml(cust?.companyName || policy.insuredName || '')}）</span>
                       </div>
                       <p class="text-xs text-slate-600 mt-1">${escapeHtml(policy.insurer)}・${escapeHtml(policy.insuranceType)}・到期日：${policy.expiryDate}</p>
                     </div>
@@ -2160,6 +2236,9 @@
       const status = getPolicyStatus(policy);
       const cust = state.customers.find(c => c.id === policy.customerId);
       const veh = state.vehicles.find(v => v.id === policy.vehicleId);
+      const plate = veh?.licensePlate || policy.vehiclePlate || '未填車牌';
+      const model = veh?.model || policy.vehicleModel || '';
+      const insuredName = policy.insuredName || cust?.companyName || '';
       const prevPol = policy.previousPolicyId ? state.insurancePolicies.find(p => p.id === policy.previousPolicyId) : null;
 
       return `
@@ -2168,11 +2247,11 @@
             <div>
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-xs font-bold px-2 py-0.5 rounded-md ${status.badgeClass}">${status.label}</span>
-                <span class="font-bold text-base text-slate-900">${escapeHtml(veh?.licensePlate || '未領牌')}</span>
-                <span class="text-xs text-slate-500">（${escapeHtml(veh?.model || '')}）</span>
+                <span class="font-bold text-base text-slate-900">${escapeHtml(plate)}</span>
+                <span class="text-xs text-slate-500">（${escapeHtml(model)}）</span>
               </div>
               <div class="text-xs text-slate-600 mt-1">
-                客戶：<strong>${escapeHtml(cust?.companyName || '')}</strong>・保單號碼：<span class="font-mono">${escapeHtml(policy.policyNumber)}</span>
+                被保險人／客戶：<strong>${escapeHtml(insuredName)}</strong>・保單號碼：<span class="font-mono">${escapeHtml(policy.policyNumber)}</span>
               </div>
             </div>
 
@@ -2243,8 +2322,8 @@
               <input id="f_contactName" required value="${escapeHtml(existing?.contactName || '')}" placeholder="例：陳經理" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">聯絡電話 *</label>
-              <input id="f_phone" required value="${escapeHtml(existing?.phone || '')}" placeholder="例：03-361-8899" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">聯絡電話（選填）</label>
+              <input id="f_phone" value="${escapeHtml(existing?.phone || '')}" placeholder="例：03-361-8899" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
           </div>
           <div>
@@ -2364,7 +2443,7 @@
             <div><label class="text-xs font-semibold text-slate-600 block mb-1">職稱</label><input id="fc_title" placeholder="例：車隊隊長" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話 *</label><input id="fc_phone" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話（選填）</label><input id="fc_phone" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
             <div><label class="text-xs font-semibold text-slate-600 block mb-1">行動電話</label><input id="fc_mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="flex justify-end gap-2 pt-2">
@@ -3230,17 +3309,26 @@
       const types = state.customOptions.insurance_type.filter(o => o.active);
       const today = getTaipeiTodayStr();
 
-      document.getElementById('formModalTitle').textContent = '新增車輛保險紀錄';
+      document.getElementById('formModalTitle').textContent = '新增保險紀錄';
       document.getElementById('formModalBody').innerHTML = `
         <form onsubmit="submitPolicyForm(event)" class="space-y-3 text-sm">
           <div>
-            <label class="text-xs font-semibold text-slate-600 block mb-1">投保車輛（關聯客戶與獨立車籍） *</label>
-            <select id="fp_vehicleId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            <label class="text-xs font-semibold text-slate-600 block mb-1">關聯既有車輛（非本公司銷售車輛可留空）</label>
+            <select id="fp_vehicleId" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="">非本公司銷售／未建檔車輛（自行填寫下方資料）</option>
               ${state.vehicles.map(v => {
                 const cust = activeCustomers.find(c => c.id === v.customerId);
                 return `<option value="${v.id}" ${v.id === presetVehicleId ? 'selected' : ''}>${escapeHtml(v.licensePlate)} - ${escapeHtml(v.model)}（${escapeHtml(cust?.companyName || '')}）</option>`;
               }).join('')}
             </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">投保車牌號碼</label><input id="fp_plate" placeholder="例：ABC-1234" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">車型／車輛名稱</label><input id="fp_model" placeholder="例：3.5噸貨車" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">關聯CRM客戶（選填）</label><select id="fp_customerId" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"><option value="">不關聯CRM客戶</option>${activeCustomers.map(c => `<option value="${c.id}" ${c.id === presetCustomerId ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`).join('')}</select></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">車主／被保險人名稱</label><input id="fp_insuredName" placeholder="可填非既有客戶名稱" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -3258,8 +3346,8 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">保單號碼 *</label>
-              <input id="fp_policyNo" required placeholder="例：1501-26CT99123" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">保單號碼（選填）</label>
+              <input id="fp_policyNo" placeholder="例：1501-26CT99123" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">保費金額 (NT$) *</label>
@@ -3269,11 +3357,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">保險生效日期 *</label>
-              <input id="fp_start" type="date" required value="${today}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <input id="fp_start" type="date" required value="${today}" oninput="updateInsuranceExpiry('fp_start', 'fp_end')" onchange="updateInsuranceExpiry('fp_start', 'fp_end')" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">保險到期日期 *</label>
-              <input id="fp_end" type="date" required value="${addDaysToDateStr(today, 365)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <input id="fp_end" type="date" required value="${getInsuranceExpiryDate(today)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
           </div>
           <label class="flex items-center gap-2 text-xs text-slate-700 pt-1">
@@ -3293,10 +3381,15 @@
       e.preventDefault();
       const vehicleId = document.getElementById('fp_vehicleId').value;
       const veh = state.vehicles.find(v => v.id === vehicleId);
+      const customerId = veh?.customerId || document.getElementById('fp_customerId').value || '';
+      const customer = state.customers.find(c => c.id === customerId);
       const polObj = {
         id: 'pol_' + Date.now(),
-        customerId: veh ? veh.customerId : '',
-        vehicleId,
+        customerId,
+        vehicleId: vehicleId || '',
+        vehiclePlate: document.getElementById('fp_plate').value.trim() || veh?.licensePlate || '',
+        vehicleModel: document.getElementById('fp_model').value.trim() || veh?.model || '',
+        insuredName: document.getElementById('fp_insuredName').value.trim() || customer?.companyName || '',
         previousPolicyId: '',
         insurer: document.getElementById('fp_insurer').value,
         insuranceType: document.getElementById('fp_type').value,
@@ -3311,7 +3404,7 @@
       await persistDocument('insurance_policies', polObj);
       closeModal('formModal');
       renderApp();
-      showToast('已建立獨立車輛保單紀錄');
+      showToast('已建立保險紀錄');
     }
 
     function renewPolicy(oldPolicyId) {
@@ -3321,7 +3414,7 @@
       const types = state.customOptions.insurance_type.filter(o => o.active || o.label === oldPol.insuranceType);
       const today = getTaipeiTodayStr();
       const nextStart = oldPol.expiryDate < today ? today : oldPol.expiryDate;
-      const nextEnd = addDaysToDateStr(nextStart, 365);
+      const nextEnd = getInsuranceExpiryDate(nextStart);
 
       document.getElementById('formModalTitle').textContent = '建立新年度續保保單（保留舊保單不覆蓋）';
       document.getElementById('formModalBody').innerHTML = `
@@ -3345,8 +3438,8 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">新保單號碼 *</label>
-              <input id="fr_policyNo" required value="${escapeHtml(oldPol.policyNumber)}-R" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">新保單號碼（選填）</label>
+              <input id="fr_policyNo" value="${escapeHtml(oldPol.policyNumber)}-R" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">新年度保費 (NT$) *</label>
@@ -3354,7 +3447,7 @@
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">新保單生效日</label><input id="fr_start" type="date" required value="${nextStart}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">新保單生效日</label><input id="fr_start" type="date" required value="${nextStart}" oninput="updateInsuranceExpiry('fr_start', 'fr_end')" onchange="updateInsuranceExpiry('fr_start', 'fr_end')" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
             <div><label class="text-xs font-semibold text-slate-600 block mb-1">新保單到期日</label><input id="fr_end" type="date" required value="${nextEnd}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="flex justify-end gap-2 pt-2">
@@ -3373,7 +3466,10 @@
       const renewedObj = {
         id: 'pol_' + Date.now(),
         customerId: oldPol.customerId,
-        vehicleId: oldPol.vehicleId,
+        vehicleId: oldPol.vehicleId || '',
+        vehiclePlate: oldPol.vehiclePlate || '',
+        vehicleModel: oldPol.vehicleModel || '',
+        insuredName: oldPol.insuredName || '',
         previousPolicyId: oldPol.id,
         insurer: document.getElementById('fr_insurer').value,
         insuranceType: document.getElementById('fr_type').value,
@@ -3663,7 +3759,9 @@
         ['insurer', '產險公司'],
         ['insurance_type', '保險種類']
       ];
-      const items = state.customOptions[ui.activeOptionCategory] || [];
+      if (!state.customOptions || typeof state.customOptions !== 'object') state.customOptions = getDefaultCustomOptions();
+      if (!state.customOptions[ui.activeOptionCategory]) state.customOptions[ui.activeOptionCategory] = [];
+      const items = state.customOptions[ui.activeOptionCategory];
 
       document.getElementById('optionsModalBody').innerHTML = `
         <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -3706,8 +3804,12 @@
       e.preventDefault();
       const val = document.getElementById('newOptionInput').value.trim();
       if (!val) return;
-      state.customOptions[ui.activeOptionCategory].push({ id: 'opt_' + Date.now(), label: val, active: true });
-      await persistSettingsAndOptions();
+      const newOption = { id: 'opt_' + Date.now(), label: val, active: true };
+      state.customOptions[ui.activeOptionCategory].push(newOption);
+      if (!(await persistSettingsAndOptions())) {
+        state.customOptions[ui.activeOptionCategory].pop();
+        return;
+      }
       renderOptionsModal();
       showToast(`已新增選項「${val}」`);
     }
@@ -3716,16 +3818,20 @@
       const trimmed = newLabel.trim();
       if (!trimmed) return;
       const item = state.customOptions[ui.activeOptionCategory].find(o => o.id === optId);
-      if (item) item.label = trimmed;
-      await persistSettingsAndOptions();
+      if (!item) return;
+      const previousLabel = item.label;
+      item.label = trimmed;
+      if (!(await persistSettingsAndOptions())) { item.label = previousLabel; return; }
       showToast('已更新選項名稱');
     }
 
     async function toggleCustomOption(optId) {
       const item = state.customOptions[ui.activeOptionCategory].find(o => o.id === optId);
-      if (item) item.active = !item.active;
-      await persistSettingsAndOptions();
+      if (!item) return;
+      item.active = !item.active;
+      if (!(await persistSettingsAndOptions())) { item.active = !item.active; return; }
       renderOptionsModal();
+      showToast('已更新選項啟用狀態');
     }
 
     async function moveCustomOption(idx, delta) {
@@ -3733,8 +3839,12 @@
       const target = idx + delta;
       if (target < 0 || target >= arr.length) return;
       [arr[idx], arr[target]] = [arr[target], arr[idx]];
-      await persistSettingsAndOptions();
+      if (!(await persistSettingsAndOptions())) {
+        [arr[idx], arr[target]] = [arr[target], arr[idx]];
+        return;
+      }
       renderOptionsModal();
+      showToast('已更新選項排序');
     }
 
     // Excel (.xlsx & .csv) 匯入匯出中心 (採用 SheetJS 真實活頁簿)
@@ -3813,7 +3923,7 @@
           ` : ''}
         </div>
       `;
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function buildTableMatrix(tableKey) {
@@ -3854,7 +3964,7 @@
         state.insurancePolicies.forEach(p => {
           const c = state.customers.find(item => item.id === p.customerId);
           const v = state.vehicles.find(item => item.id === p.vehicleId);
-          rows.push([p.policyNumber, c?.companyName || '', v?.licensePlate || '', p.insurer, p.insuranceType, p.premiumAmount, p.effectiveDate, p.expiryDate]);
+          rows.push([p.policyNumber, c?.companyName || '', v?.licensePlate || p.vehiclePlate || '', p.insurer, p.insuranceType, p.premiumAmount, p.effectiveDate, p.expiryDate]);
         });
         return rows;
       }
@@ -3940,7 +4050,7 @@
         const address = String(row[4] || '').trim();
         const tier = String(row[5] || '潛在開發客戶').trim();
 
-        if (!companyName || !phone) { errors++; continue; }
+        if (!companyName) { errors++; continue; }
         const isDup = state.customers.some(c => !c.isDeleted && (c.companyName === companyName || (taxId && c.taxId === taxId)));
         if (isDup && ui.excelSkipDuplicate) { skipped++; continue; }
 
@@ -4049,14 +4159,59 @@ service cloud.firestore {
       );
     }
 
+    // 外部 CDN 全部改為非同步載入，避免網路或 CDN 無回應時卡住 HTML 解析，造成整頁白屏。
+    function loadScriptWithoutBlocking(src) {
+      return new Promise((resolve, reject) => {
+        const existing = Array.from(document.scripts).find(el => el.src === src);
+        if (existing) { resolve(); return; }
+        const script = document.createElement('script');
+        script.src = src;
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error(`外部套件載入失敗：${src}`));
+        document.head.appendChild(script);
+      });
+    }
+
+    async function loadFirebaseLibrariesInOrder() {
+      const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+      await loadScriptWithoutBlocking(base + 'firebase-app-compat.js');
+      await loadScriptWithoutBlocking(base + 'firebase-auth-compat.js');
+      await loadScriptWithoutBlocking(base + 'firebase-firestore-compat.js');
+      await loadScriptWithoutBlocking(base + 'firebase-storage-compat.js');
+    }
+
+    function loadOptionalLibraries() {
+      loadScriptWithoutBlocking('https://cdn.tailwindcss.com').catch(err => console.warn(err.message));
+      loadScriptWithoutBlocking('https://unpkg.com/lucide@latest').then(safeCreateIcons).catch(err => console.warn(err.message));
+      loadScriptWithoutBlocking('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js').catch(err => console.warn(err.message));
+      loadFirebaseLibrariesInOrder().then(() => {
+        try { initFirebaseFromSavedConfig(); } catch (err) { console.error('雲端初始化失敗：', err); }
+      }).catch(err => console.warn('Firebase 雲端功能暫時無法載入，仍可使用本機模式：', err.message));
+    }
+
     // =========================================================================
     // 10. 啟動應用程式
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
-      updateTaipeiClock();
-      runReminderScan(false);
-      initFirebaseFromSavedConfig();
-      renderApp();
+      const main = document.getElementById('appMain');
+      try {
+        state = normalizeAppState(state);
+        updateTaipeiClock();
+        // 提醒掃描、雲端初始化分別隔離；單一功能失敗不得阻止首頁顯示。
+        try { runReminderScan(false); } catch (err) { console.error('提醒初始化失敗：', err); }
+        renderApp();
+        loadOptionalLibraries();
+      } catch (err) {
+        console.error('CRM 首頁啟動失敗：', err);
+        if (main) main.innerHTML = `
+          <section class="bg-white border border-rose-200 rounded-2xl p-5 shadow-sm">
+            <h2 class="font-bold text-rose-700 mb-2">首頁啟動遇到問題</h2>
+            <p class="text-sm text-slate-700 mb-2">系統已攔截啟動錯誤，避免整個畫面空白。請重新整理；若仍發生，請提供下方錯誤訊息。</p>
+            <pre class="text-xs text-rose-700 whitespace-pre-wrap break-words">${String(err && err.message || err).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}</pre>
+            <button onclick="location.reload()" class="mt-4 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm">重新載入系統</button>
+          </section>`;
+      }
     });
   </script>
 </body>
