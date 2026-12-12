@@ -1,0 +1,3512 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="商用車CRM" />
+  <title>商用車業務個人管理系統 CRM 正式版</title>
+
+  <!-- Tailwind CSS & Lucide Icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS (真實 .xlsx / .csv 讀寫引擎) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Firebase v10 Compat SDK (支援單檔直接連接 Auth / Firestore / Storage / Messaging) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      70% { transform: scale(1.7); opacity: 0; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+    .map-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      background-color: rgba(37, 99, 235, 0.35);
+      animation: pulse-ring 2s infinite;
+    }
+  </style>
+</head>
+<body class="pb-24">
+
+  <!-- 頂部系統狀態與工具列 -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-inner">
+          <i data-lucide="truck" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold truncate">商用車業務 CRM</h1>
+            <button onclick="openModal('firebaseModal')" id="cloudStatusBadge"
+              class="text-[10px] px-2 py-0.5 rounded-full border font-semibold flex items-center gap-1 whitespace-nowrap bg-amber-500/20 text-amber-300 border-amber-400/40">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span>本地展示模式</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate" id="taipeiClock">台灣時間 (Asia/Taipei) 載入中...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <!-- 雲端連線與帳號設定 -->
+        <button onclick="openModal('firebaseModal')" title="Firebase 雲端設定與登入"
+          class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-400 transition flex items-center gap-1 text-xs">
+          <i data-lucide="cloud" class="w-4 h-4"></i>
+          <span class="hidden md:inline text-slate-200">雲端連線</span>
+        </button>
+        <!-- 自訂選單管理 -->
+        <button onclick="openModal('optionsModal')" title="9 大自訂選單管理"
+          class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition flex items-center gap-1 text-xs">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span class="hidden md:inline">選單</span>
+        </button>
+        <!-- Excel 匯入匯出 -->
+        <button onclick="openModal('excelModal')" title="Excel (.xlsx / .csv) 匯入匯出"
+          class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 transition flex items-center gap-1 text-xs">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span class="hidden md:inline text-slate-200">Excel</span>
+        </button>
+        <!-- 安全規則與系統備份 -->
+        <button onclick="openModal('securityModal')" title="Security Rules 與備份還原"
+          class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <i data-lucide="shield" class="w-4 h-4"></i>
+        </button>
+        <!-- 提醒與通知中心 -->
+        <button onclick="openModal('notifModal')" title="提醒及通知中心"
+          class="relative p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <i data-lucide="bell" class="w-4 h-4"></i>
+          <span id="notifBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 全域 Toast 提示容器 -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none space-y-2"></div>
+
+  <!-- 主內容區塊 -->
+  <main id="appMain" class="max-w-5xl mx-auto px-3 sm:px-4 pt-4 space-y-4"></main>
+
+  <!-- 底部固定 5 大主要導覽列 -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]">
+    <div class="max-w-5xl mx-auto grid grid-cols-5">
+      <button onclick="switchMainTab('home')" id="nav-home" class="py-2.5 flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        <span class="text-[11px] font-semibold">首頁</span>
+      </button>
+      <button onclick="switchMainTab('customers')" id="nav-customers" class="py-2.5 flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="building-2" class="w-5 h-5"></i>
+        <span class="text-[11px] font-semibold">客戶</span>
+      </button>
+      <button onclick="switchMainTab('visits')" id="nav-visits" class="py-2.5 flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="map-pinned" class="w-5 h-5"></i>
+        <span class="text-[11px] font-semibold">拜訪</span>
+      </button>
+      <button onclick="switchMainTab('cases')" id="nav-cases" class="py-2.5 flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="briefcase" class="w-5 h-5"></i>
+        <span class="text-[11px] font-semibold">成交</span>
+      </button>
+      <button onclick="switchMainTab('insurance')" id="nav-insurance" class="py-2.5 flex flex-col items-center justify-center gap-1 text-slate-500">
+        <i data-lucide="shield-check" class="w-5 h-5"></i>
+        <span class="text-[11px] font-semibold">保險</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== 系統彈窗群 ==================== -->
+  <!-- 1. Firebase 雲端連線與帳號登入 Modal -->
+  <div id="firebaseModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-900">Firebase 雲端資料庫連線與登入設定</h3>
+          <p class="text-xs text-slate-500">填入您的 Firebase Web App 設定即可切換為雲端即時同步</p>
+        </div>
+        <button onclick="closeModal('firebaseModal')" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="firebaseModalBody" class="p-4 overflow-y-auto space-y-4 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 2. 提醒及通知中心 Modal -->
+  <div id="notifModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center gap-2">
+          <i data-lucide="bell-ring" class="w-5 h-5 text-blue-600"></i>
+          <h3 class="font-bold text-slate-900">提醒及通知中心</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="runReminderScan(true)" class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-medium">立即掃描提醒</button>
+          <button onclick="markAllNotificationsRead()" class="text-xs text-slate-600 hover:underline">全部已讀</button>
+          <button onclick="closeModal('notifModal')" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div id="notifModalBody" class="p-4 overflow-y-auto space-y-2.5 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 3. 自訂選單管理 Modal -->
+  <div id="optionsModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-900">自訂選單管理（9 大業務類別）</h3>
+          <p class="text-xs text-slate-500">支援新增、修改、排序與停用；已停用選項不影響既有歷史資料</p>
+        </div>
+        <button onclick="closeModal('optionsModal')" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="optionsModalBody" class="p-4 overflow-y-auto space-y-4 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 4. Excel (.xlsx / .csv) 匯入匯出 Modal -->
+  <div id="excelModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-900">Excel (.xlsx) 與 CSV 匯入匯出中心</h3>
+          <p class="text-xs text-slate-500">支援真實 Excel 活頁簿匯出、欄位對應設定、重複檢查與錯誤報告</p>
+        </div>
+        <button onclick="closeModal('excelModal')" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="excelModalBody" class="p-4 overflow-y-auto space-y-4 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 5. Firestore 安全規則、PWA 安裝與備份還原 Modal -->
+  <div id="securityModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-900">資料安全規則、PWA 安裝與系統備份</h3>
+          <p class="text-xs text-slate-500">Firebase Security Rules 範例、完整 JSON 備份還原與展示資料管理</p>
+        </div>
+        <button onclick="closeModal('securityModal')" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="securityModalBody" class="p-4 overflow-y-auto space-y-4 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 6. 動態新增/編輯表單 Modal -->
+  <div id="formModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 id="formModalTitle" class="font-bold text-slate-900">表單</h3>
+        <button onclick="closeModal('formModal')" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="formModalBody" class="p-4 overflow-y-auto space-y-3 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 7. 自訂確認視窗 (取代 window.confirm) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h4 id="confirmTitle" class="font-bold text-slate-900 text-base">確認操作</h4>
+          <p id="confirmMessage" class="text-sm text-slate-600 mt-1">確定要執行此動作嗎？</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeModal('confirmModal')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">取消</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PWA Manifest 動態註冊（支援 iPhone / Android / 電腦加入主畫面）
+    // =========================================================================
+    (function registerDynamicPwaManifest() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M96 176h224v144H96zM320 224h64l32 48v48h-96z" fill="#2563eb"/><circle cx="160" cy="344" r="36" fill="#f8fafc"/><circle cx="368" cy="344" r="36" fill="#f8fafc"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+        const manifest = {
+          name: '商用車業務個人管理系統 CRM',
+          short_name: '商用車CRM',
+          start_url: location.href,
+          display: 'standalone',
+          background_color: '#f1f5f9',
+          theme_color: '#0f172a',
+          icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {}
+    })();
+
+    // =========================================================================
+    // 2. 台灣時區 (Asia/Taipei) 日期時間工具與系統常數
+    // =========================================================================
+    const DEMO_STORAGE_KEY = 'cv_crm_pro_demo_v1';
+    const FB_CONFIG_KEY = 'cv_crm_pro_fb_config_v1';
+
+    function getTaipeiTodayStr() {
+      return new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Taipei',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date());
+    }
+
+    function getTaipeiNowStr() {
+      return new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Taipei',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(new Date()).replace('T', ' ');
+    }
+
+    function addDaysToDateStr(dateStr, days) {
+      const dt = new Date(`${dateStr}T00:00:00+08:00`);
+      dt.setDate(dt.getDate() + days);
+      return dt.toISOString().slice(0, 10);
+    }
+
+    function diffDaysFromToday(targetDateStr) {
+      if (!targetDateStr) return 999;
+      const todayStr = getTaipeiTodayStr();
+      const base = new Date(`${todayStr}T00:00:00+08:00`);
+      const target = new Date(`${targetDateStr}T00:00:00+08:00`);
+      return Math.round((target - base) / (1000 * 60 * 60 * 24));
+    }
+
+    function updateTaipeiClock() {
+      try {
+        const formatted = new Intl.DateTimeFormat('zh-TW', {
+          timeZone: 'Asia/Taipei',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        }).format(new Date());
+        const el = document.getElementById('taipeiClock');
+        if (el) el.textContent = `台灣時間 (Asia/Taipei) ${formatted}`;
+      } catch (e) {}
+    }
+    setInterval(updateTaipeiClock, 1000);
+
+    // =========================================================================
+    // 3. 預設 12 階段與 9 大自訂選單種子資料
+    // =========================================================================
+    const DEFAULT_STAGE_NAMES = [
+      '客戶需求確認', '車型及規格確認', '報價中', '訂單確認',
+      '車輛排程', '車輛生產／調度', '車輛到庫', '車體及配備施工',
+      '領牌作業', '保險作業', '預備交車', '已完成交車'
+    ];
+
+    function getDefaultCustomOptions() {
+      return {
+        visit_reason: [
+          { id: 'vr1', label: '陌生開發', active: true },
+          { id: 'vr2', label: '既有客戶拜訪', active: true },
+          { id: 'vr3', label: '車輛需求了解', active: true },
+          { id: 'vr4', label: '車型介紹', active: true },
+          { id: 'vr5', label: '報價說明', active: true },
+          { id: 'vr6', label: '成交洽談', active: true },
+          { id: 'vr7', label: '交車服務', active: true },
+          { id: 'vr8', label: '售後關懷', active: true },
+          { id: 'vr9', label: '保險續保', active: true },
+          { id: 'vr10', label: '其他', active: true }
+        ],
+        visit_outcome: [
+          { id: 'vo1', label: '有購車意願', active: true },
+          { id: 'vo2', label: '需求確認中', active: true },
+          { id: 'vo3', label: '報價中', active: true },
+          { id: 'vo4', label: '等待客戶決定', active: true },
+          { id: 'vo5', label: '競品比較中', active: true },
+          { id: 'vo6', label: '持續追蹤', active: true },
+          { id: 'vo7', label: '暫無需求', active: true },
+          { id: 'vo8', label: '已成交', active: true }
+        ],
+        customer_tier: [
+          { id: 'ct1', label: '重點車隊', active: true },
+          { id: 'ct2', label: '環保清運業者', active: true },
+          { id: 'ct3', label: '物流運輸企業', active: true },
+          { id: 'ct4', label: '營建工程行', active: true },
+          { id: 'ct5', label: '潛在開發客戶', active: true }
+        ],
+        customer_tag: [
+          { id: 'tg1', label: '年底汰舊換新', active: true },
+          { id: 'tg2', label: '環保期別升級', active: true },
+          { id: 'tg3', label: '穩定續保', active: true },
+          { id: 'tg4', label: '多台採購', active: true },
+          { id: 'tg5', label: '需搭配車體廠', active: true }
+        ],
+        vehicle_model: [
+          { id: 'vm1', label: '17噸商用底盤車 (六期)', active: true },
+          { id: 'vm2', label: '26噸三軸大貨車', active: true },
+          { id: 'vm3', label: '15噸密封壓縮垃圾車底盤', active: true },
+          { id: 'vm4', label: '11噸廂式物流車', active: true },
+          { id: 'vm5', label: '35噸曳引車頭', active: true },
+          { id: 'vm6', label: '5噸冷鏈貨車', active: true }
+        ],
+        vehicle_color: [
+          { id: 'vc1', label: '極地白', active: true },
+          { id: 'vc2', label: '商務銀', active: true },
+          { id: 'vc3', label: '環保綠', active: true },
+          { id: 'vc4', label: '工程黃', active: true },
+          { id: 'vc5', label: '深海藍', active: true }
+        ],
+        case_stage: DEFAULT_STAGE_NAMES.map((label, idx) => ({
+          id: `cs_${idx + 1}`,
+          label,
+          active: true
+        })),
+        insurer: [
+          { id: 'in1', label: '國泰世紀產險', active: true },
+          { id: 'in2', label: '富邦產險', active: true },
+          { id: 'in3', label: '明台產險', active: true },
+          { id: 'in4', label: '新安東京海上產險', active: true },
+          { id: 'in5', label: '和泰產險', active: true }
+        ],
+        insurance_type: [
+          { id: 'it1', label: '強制險＋第三人責任險', active: true },
+          { id: 'it2', label: '強制險＋甲式車體險＋超額', active: true },
+          { id: 'it3', label: '強制險＋乙式車體險＋竊盜', active: true },
+          { id: 'it4', label: '強制險＋丙式車體險', active: true },
+          { id: 'it5', label: '營業貨運運送人責任險', active: true }
+        ]
+      };
+    }
+
+    function buildDemoDataset() {
+      const today = getTaipeiTodayStr();
+      const plus6 = addDaysToDateStr(today, 6);
+      const plus10 = addDaysToDateStr(today, 10);
+      const minus2 = addDaysToDateStr(today, -2);
+      const minus7 = addDaysToDateStr(today, -7);
+      const plus365 = addDaysToDateStr(today, 365);
+
+      return {
+        settings: {
+          insuranceReminderThreshold: 30,
+          showArchivedCustomers: false,
+          maskTaxId: true
+        },
+        customOptions: getDefaultCustomOptions(),
+        customers: [
+          {
+            id: 'cust_101',
+            companyName: '大業通運股份有限公司',
+            taxId: '23456789',
+            contactName: '陳志豪 協理',
+            phone: '03-361-8899',
+            address: '桃園市八德區介壽路二段 258 號',
+            region: '桃園市八德區',
+            lat: 24.9482,
+            lng: 121.2981,
+            tier: '重點車隊',
+            tags: ['多台採購', '穩定續保'],
+            notes: '桃園在地常溫與冷鏈車隊，共 28 台商用車，固定 Q4 汰換 17 噸底盤車。',
+            lastContactAt: `${minus2} 15:20`,
+            nextFollowUpDate: today,
+            nextFollowUpNote: '確認兩台 17 噸領牌文件與交車驗車時間',
+            isDeleted: false,
+            createdAt: '2025-03-15'
+          },
+          {
+            id: 'cust_102',
+            companyName: '永信環保科技股份有限公司',
+            taxId: '87654321',
+            contactName: '林建宏 總經理',
+            phone: '03-452-1188',
+            address: '桃園市中壢區中華路一段 520 號',
+            region: '桃園市中壢區',
+            lat: 24.9654,
+            lng: 121.2395,
+            tier: '環保清運業者',
+            tags: ['環保期別升級', '需搭配車體廠'],
+            notes: '專營事業廢棄物清運，重視油壓壓縮車體與底盤軸距配合。',
+            lastContactAt: `${minus7} 10:30`,
+            nextFollowUpDate: today,
+            nextFollowUpNote: '攜帶 15 噸垃圾車底盤報價單二次議價',
+            isDeleted: false,
+            createdAt: '2025-06-20'
+          },
+          {
+            id: 'cust_103',
+            companyName: '宏達重機械運輸行',
+            taxId: '54129876',
+            contactName: '張國強 老闆',
+            phone: '03-328-7766',
+            address: '桃園市龜山區文化一路 88 號',
+            region: '桃園市龜山區',
+            lat: 25.0491,
+            lng: 121.3652,
+            tier: '物流運輸企業',
+            tags: ['年底汰舊換新'],
+            notes: '評估 26 噸三軸大貨車與 35 噸曳引車頭，比較油耗與保固條件。',
+            lastContactAt: `${minus7} 14:00`,
+            nextFollowUpDate: plus6,
+            nextFollowUpNote: '安排試乘及提供分期租賃試算表',
+            isDeleted: false,
+            createdAt: '2026-01-10'
+          },
+          {
+            id: 'cust_104',
+            companyName: '順豐泰冷鏈物流有限公司',
+            taxId: '90123456',
+            contactName: '王雅婷 採購副理',
+            phone: '03-386-5522',
+            address: '桃園市大園區航翔路 102 號',
+            region: '桃園市大園區',
+            lat: 25.0685,
+            lng: 121.2134,
+            tier: '重點車隊',
+            tags: ['穩定續保', '需搭配車體廠'],
+            notes: '航空貨運站周邊冷鏈配送，冷凍機組需獨立供電系統。',
+            lastContactAt: `${minus7} 11:10`,
+            nextFollowUpDate: today,
+            nextFollowUpNote: '確認 KLA-3088 乙式車體險續保報價單',
+            isDeleted: false,
+            createdAt: '2024-11-02'
+          }
+        ],
+        contacts: [
+          { id: 'con_1', customerId: 'cust_101', name: '陳志豪', title: '車隊協理', phone: '03-361-8899', mobile: '0912-345-678', isPrimary: true },
+          { id: 'con_2', customerId: 'cust_101', name: '黃淑芬', title: '財務會計', phone: '03-361-8890', mobile: '0922-111-222', isPrimary: false },
+          { id: 'con_3', customerId: 'cust_102', name: '林建宏', title: '總經理', phone: '03-452-1188', mobile: '0933-888-999', isPrimary: true },
+          { id: 'con_4', customerId: 'cust_103', name: '張國強', title: '負責人', phone: '03-328-7766', mobile: '0918-765-432', isPrimary: true },
+          { id: 'con_5', customerId: 'cust_104', name: '王雅婷', title: '採購副理', phone: '03-386-5522', mobile: '0955-666-777', isPrimary: true }
+        ],
+        visits: [
+          {
+            id: 'vis_201',
+            customerId: 'cust_101',
+            visitedAt: `${minus2} 15:20`,
+            reason: '成交洽談',
+            outcome: '已成交',
+            content: '確認兩台 17 噸底盤車最後車身打造細節，客戶已用印交付領牌證件，預計本週完成領牌與交車。',
+            nextFollowUpDate: today,
+            nextAction: '確認兩台 17 噸領牌文件與交車驗車時間',
+            updatedAt: `${minus2} 15:25`
+          },
+          {
+            id: 'vis_202',
+            customerId: 'cust_102',
+            visitedAt: `${minus7} 10:30`,
+            reason: '報價說明',
+            outcome: '競品比較中',
+            content: '拜訪林總說明 15 噸垃圾車底盤規格與 PTO 動力輸出配置，客戶同時評估競品，今日再提供優惠方案。',
+            nextFollowUpDate: today,
+            nextAction: '攜帶 15 噸垃圾車底盤報價單二次議價',
+            updatedAt: `${minus7} 11:00`
+          },
+          {
+            id: 'vis_203',
+            customerId: 'cust_104',
+            visitedAt: `${minus7} 11:10`,
+            reason: '保險續保',
+            outcome: '持續追蹤',
+            content: '提醒 KLA-3088 舊保單即將到期，客戶希望比較國泰與富邦乙式車體險保費。',
+            nextFollowUpDate: today,
+            nextAction: '確認 KLA-3088 乙式車體險續保報價單',
+            updatedAt: `${minus7} 11:30`
+          }
+        ],
+        salesCases: [
+          {
+            id: 'case_301',
+            caseNumber: `SC-${today.replace(/-/g, '')}-001`,
+            customerId: 'cust_101',
+            dealAmount: 7560000,
+            expectedDeliveryDate: plus6,
+            actualDeliveryDate: '',
+            notes: '一案兩台 17 噸商用底盤車，搭配鷗翼廂體，需完成領牌與保險出單。',
+            createdAt: minus7,
+            stages: DEFAULT_STAGE_NAMES.map((name, idx) => ({
+              name,
+              status: idx < 8 ? 'completed' : idx === 8 ? 'in_progress' : 'not_started',
+              completedAt: idx < 8 ? `${minus2} 17:00` : ''
+            }))
+          },
+          {
+            id: 'case_302',
+            caseNumber: `SC-${minus7.replace(/-/g, '')}-009`,
+            customerId: 'cust_104',
+            dealAmount: 2480000,
+            expectedDeliveryDate: minus2, // 已逾期 2 天 -> 展示延遲提醒
+            actualDeliveryDate: '',
+            notes: '5 噸冷鏈貨車，冷凍機組檢測延後兩天，預計今日完成最終交車。',
+            createdAt: minus7,
+            stages: DEFAULT_STAGE_NAMES.map((name, idx) => ({
+              name,
+              status: idx < 10 ? 'completed' : idx === 10 ? 'in_progress' : 'not_started',
+              completedAt: idx < 10 ? `${minus2} 16:30` : ''
+            }))
+          }
+        ],
+        vehicles: [
+          {
+            id: 'veh_401',
+            customerId: 'cust_101',
+            salesCaseId: 'case_301',
+            model: '17噸商用底盤車 (六期)',
+            color: '極地白',
+            engineNumber: '6HK1-889011',
+            licensePlate: 'KLA-1081',
+            expectedDeliveryDate: plus6,
+            actualDeliveryDate: '',
+            status: '領牌作業中'
+          },
+          {
+            id: 'veh_402',
+            customerId: 'cust_101',
+            salesCaseId: 'case_301',
+            model: '17噸商用底盤車 (六期)',
+            color: '極地白',
+            engineNumber: '6HK1-889012',
+            licensePlate: 'KLA-1082',
+            expectedDeliveryDate: plus6,
+            actualDeliveryDate: '',
+            status: '領牌作業中'
+          },
+          {
+            id: 'veh_403',
+            customerId: 'cust_104',
+            salesCaseId: 'case_302',
+            model: '5噸冷鏈貨車',
+            color: '極地白',
+            engineNumber: '4JJ1-552310',
+            licensePlate: 'KLA-3088',
+            expectedDeliveryDate: minus2,
+            actualDeliveryDate: '',
+            status: '預備交車'
+          },
+          {
+            id: 'veh_404',
+            customerId: 'cust_102',
+            salesCaseId: '',
+            model: '15噸密封壓縮垃圾車底盤',
+            color: '環保綠',
+            engineNumber: 'J08E-771209',
+            licensePlate: 'KEB-6699',
+            expectedDeliveryDate: '2025-12-01',
+            actualDeliveryDate: '2025-12-01',
+            status: '已交車營運中'
+          }
+        ],
+        insurancePolicies: [
+          {
+            id: 'pol_501',
+            customerId: 'cust_104',
+            vehicleId: 'veh_403',
+            previousPolicyId: 'pol_500',
+            insurer: '國泰世紀產險',
+            insuranceType: '強制險＋乙式車體險＋竊盜',
+            policyNumber: '1501-25CT88912',
+            premiumAmount: 64500,
+            effectiveDate: addDaysToDateStr(plus10, -365),
+            expiryDate: plus10, // 剩 10 天 -> 即將到期
+            autoRenew: true,
+            reminderDays: 30
+          },
+          {
+            id: 'pol_500',
+            customerId: 'cust_104',
+            vehicleId: 'veh_403',
+            previousPolicyId: '',
+            insurer: '國泰世紀產險',
+            insuranceType: '強制險＋乙式車體險＋竊盜',
+            policyNumber: '1501-24CT77105',
+            premiumAmount: 68200,
+            effectiveDate: addDaysToDateStr(plus10, -730),
+            expiryDate: addDaysToDateStr(plus10, -365), // 歷年舊保單
+            autoRenew: false,
+            reminderDays: 30
+          },
+          {
+            id: 'pol_502',
+            customerId: 'cust_102',
+            vehicleId: 'veh_404',
+            previousPolicyId: '',
+            insurer: '明台產險',
+            insuranceType: '強制險＋丙式車體險',
+            policyNumber: '0805-25MT33219',
+            premiumAmount: 42800,
+            effectiveDate: addDaysToDateStr(minus7, -365),
+            expiryDate: minus7, // 已到期 7 天
+            autoRenew: true,
+            reminderDays: 30
+          },
+          {
+            id: 'pol_503',
+            customerId: 'cust_101',
+            vehicleId: 'veh_401',
+            previousPolicyId: '',
+            insurer: '富邦產險',
+            insuranceType: '強制險＋甲式車體險＋超額',
+            policyNumber: '0500-26FB99011',
+            premiumAmount: 79000,
+            effectiveDate: today,
+            expiryDate: plus365, // 有效中
+            autoRenew: true,
+            reminderDays: 30
+          }
+        ],
+        attachments: [
+          { id: 'att_1', customerId: 'cust_101', refType: '成交案件', refLabel: 'SC-001', fileName: '大業通運_17噸訂單用印掃描.pdf', fileSize: '1.8 MB', downloadUrl: '', uploadedAt: minus2 },
+          { id: 'att_2', customerId: 'cust_101', refType: '車輛行照', refLabel: 'KLA-1081', fileName: 'KLA-1081_出廠證與完稅證明.pdf', fileSize: '940 KB', downloadUrl: '', uploadedAt: minus2 },
+          { id: 'att_3', customerId: 'cust_102', refType: '報價單', refLabel: '拜訪紀錄', fileName: '永信環保_15噸底盤報價單v2.pdf', fileSize: '620 KB', downloadUrl: '', uploadedAt: minus7 },
+          { id: 'att_4', customerId: 'cust_104', refType: '保險單', refLabel: '1501-25CT88912', fileName: '國泰世紀產險_KLA3088電子保單.pdf', fileSize: '1.2 MB', downloadUrl: '', uploadedAt: minus7 }
+        ],
+        notifications: []
+      };
+    }
+
+    // =========================================================================
+    // 4. 雲端模式 (Firebase Auth + Firestore + Storage) 與本地展示雙引擎抽象層
+    // =========================================================================
+    let cloud = {
+      isCloudMode: false,
+      app: null,
+      auth: null,
+      db: null,
+      storage: null,
+      user: null,
+      unsubscribers: []
+    };
+
+    let state = loadDemoState();
+
+    function loadDemoState() {
+      try {
+        const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.customers && parsed.customOptions) return parsed;
+        }
+      } catch (e) {}
+      const init = buildDemoDataset();
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(init));
+      return init;
+    }
+
+    // 統一資料寫入抽象方法：雲端模式直接同步 Firestore，展示模式寫入 localStorage
+    async function persistDocument(collectionName, docObj) {
+      if (cloud.isCloudMode && cloud.db && cloud.user) {
+        try {
+          const payload = {
+            ...docObj,
+            ownerId: cloud.user.uid,
+            updatedAtServer: firebase.firestore.FieldValue.serverTimestamp()
+          };
+          await cloud.db.collection(collectionName).doc(docObj.id).set(payload, { merge: true });
+        } catch (err) {
+          console.error(`Firestore 寫入 ${collectionName} 失敗:`, err);
+          showToast(`雲端同步失敗：${err.message}`, 'error');
+        }
+      } else {
+        try {
+          localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          showToast('本機儲存空間已滿，建議匯出 JSON 備份', 'error');
+        }
+      }
+    }
+
+    async function persistSettingsAndOptions() {
+      if (cloud.isCloudMode && cloud.db && cloud.user) {
+        try {
+          await cloud.db.collection('users').doc(cloud.user.uid).set({
+            uid: cloud.user.uid,
+            email: cloud.user.email,
+            settings: state.settings,
+            customOptions: state.customOptions,
+            updatedAt: getTaipeiNowStr()
+          }, { merge: true });
+        } catch (err) {
+          showToast(`同步選單設定失敗：${err.message}`, 'error');
+        }
+      } else {
+        localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+      }
+    }
+
+    function initFirebaseFromSavedConfig() {
+      try {
+        const saved = localStorage.getItem(FB_CONFIG_KEY);
+        if (!saved) return;
+        const cfg = JSON.parse(saved);
+        if (cfg && cfg.apiKey && cfg.projectId) {
+          connectFirebaseApp(cfg, true);
+        }
+      } catch (e) {}
+    }
+
+    function connectFirebaseApp(config, silent = false) {
+      try {
+        if (!firebase.apps.length) {
+          cloud.app = firebase.initializeApp(config);
+        } else {
+          cloud.app = firebase.app();
+        }
+        cloud.auth = firebase.auth();
+        cloud.db = firebase.firestore();
+        cloud.storage = firebase.storage();
+
+        // 啟用 Firestore 離線持久化快取
+        cloud.db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+        cloud.auth.onAuthStateChanged(user => {
+          cloud.user = user;
+          if (user) {
+            cloud.isCloudMode = true;
+            updateCloudHeaderBadge();
+            attachFirestoreRealtimeListeners(user.uid);
+            if (!silent) showToast(`已登入 Firebase 雲端：${user.email}`);
+          } else {
+            cloud.isCloudMode = false;
+            detachFirestoreListeners();
+            state = loadDemoState();
+            updateCloudHeaderBadge();
+            renderApp();
+          }
+          if (!document.getElementById('firebaseModal').classList.contains('hidden')) {
+            renderFirebaseModal();
+          }
+        });
+      } catch (err) {
+        showToast(`Firebase 初始化失敗：${err.message}`, 'error');
+      }
+    }
+
+    function detachFirestoreListeners() {
+      cloud.unsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
+      cloud.unsubscribers = [];
+    }
+
+    function attachFirestoreRealtimeListeners(uid) {
+      detachFirestoreListeners();
+      // 初始化空的雲端記憶體狀態並即時監聽 8 個業務集合
+      state = {
+        settings: { insuranceReminderThreshold: 30, showArchivedCustomers: false, maskTaxId: true },
+        customOptions: getDefaultCustomOptions(),
+        customers: [],
+        contacts: [],
+        visits: [],
+        salesCases: [],
+        vehicles: [],
+        insurancePolicies: [],
+        attachments: [],
+        notifications: []
+      };
+
+      const userUnsub = cloud.db.collection('users').doc(uid).onSnapshot(doc => {
+        if (doc.exists) {
+          const data = doc.data();
+          if (data.settings) state.settings = { ...state.settings, ...data.settings };
+          if (data.customOptions) state.customOptions = { ...state.customOptions, ...data.customOptions };
+        } else {
+          persistSettingsAndOptions();
+        }
+        renderApp();
+      });
+      cloud.unsubscribers.push(userUnsub);
+
+      const mapCollections = [
+        ['customers', 'customers'],
+        ['contacts', 'contacts'],
+        ['visits', 'visits'],
+        ['sales_cases', 'salesCases'],
+        ['vehicles', 'vehicles'],
+        ['insurance_policies', 'insurancePolicies'],
+        ['attachments', 'attachments'],
+        ['notifications', 'notifications']
+      ];
+
+      mapCollections.forEach(([colName, stateKey]) => {
+        const unsub = cloud.db.collection(colName)
+          .where('ownerId', '==', uid)
+          .onSnapshot(snap => {
+            state[stateKey] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (colName === 'customers' || colName === 'insurance_policies' || colName === 'sales_cases') {
+              runReminderScan(false);
+            }
+            renderApp();
+          }, err => {
+            console.error(`監聽 ${colName} 錯誤:`, err);
+          });
+        cloud.unsubscribers.push(unsub);
+      });
+    }
+
+    function updateCloudHeaderBadge() {
+      const badge = document.getElementById('cloudStatusBadge');
+      if (!badge) return;
+      if (cloud.isCloudMode && cloud.user) {
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full border font-semibold flex items-center gap-1 whitespace-nowrap bg-emerald-500/20 text-emerald-300 border-emerald-400/40';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span><span>Firebase 雲端同步</span>`;
+      } else {
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full border font-semibold flex items-center gap-1 whitespace-nowrap bg-amber-500/20 text-amber-300 border-amber-400/40';
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>本地展示模式</span>`;
+      }
+    }
+
+    // =========================================================================
+    // 5. UI 狀態與自動化提醒引擎
+    // =========================================================================
+    let ui = {
+      mainTab: 'home',
+      selectedCustomerId: null,
+      customerDetailTab: 'info',
+      customerSearch: '',
+      customerTierFilter: 'ALL',
+      customerTagFilter: 'ALL',
+      visitSubTab: 'timeline',
+      mapRegionFilter: 'ALL',
+      mapTierFilter: 'ALL',
+      routeCustomerIds: ['cust_101', 'cust_102', 'cust_104'],
+      routeStart: '桃園市八德區介壽路一段（營業所）',
+      routeEnd: '桃園市八德區介壽路一段（營業所）',
+      caseFilter: 'ALL',
+      expandedCaseId: 'case_301',
+      insuranceFilter: 'ALL',
+      activeOptionCategory: 'visit_reason',
+      excelPreviewHeaders: [],
+      excelPreviewRows: [],
+      excelSkipDuplicate: true,
+      excelReport: null
+    };
+
+    function getPolicyStatus(policy) {
+      const isSuperseded = state.insurancePolicies.some(p => p.previousPolicyId === policy.id);
+      if (isSuperseded) {
+        return { code: 'HISTORY', label: '歷年舊保單', badgeClass: 'bg-slate-200 text-slate-600', days: null };
+      }
+      const days = diffDaysFromToday(policy.expiryDate);
+      const threshold = Number(policy.reminderDays || state.settings.insuranceReminderThreshold || 30);
+      if (days < 0) {
+        return { code: 'EXPIRED', label: `已到期 ${Math.abs(days)} 天`, badgeClass: 'bg-rose-100 text-rose-700 border border-rose-200', days };
+      }
+      if (days <= threshold) {
+        return { code: 'SOON', label: `剩 ${days} 天到期`, badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200', days };
+      }
+      return { code: 'ACTIVE', label: `有效中（剩 ${days} 天）`, badgeClass: 'bg-emerald-100 text-emerald-700 border border-emerald-200', days };
+    }
+
+    // 掃描所有到期與追蹤條件產生通知中心項目
+    function runReminderScan(notifyToast = false) {
+      const today = getTaipeiTodayStr();
+      const generated = [];
+
+      // 1. 客戶下次追蹤日期
+      state.customers.filter(c => !c.isDeleted && c.nextFollowUpDate && c.nextFollowUpDate <= today).forEach(c => {
+        generated.push({
+          id: `rem_cust_${c.id}_${c.nextFollowUpDate}`,
+          title: `今日應聯絡客戶：${c.companyName}`,
+          desc: c.nextFollowUpNote || `預定追蹤日 ${c.nextFollowUpDate}`,
+          targetTab: 'customers',
+          targetId: c.id,
+          createdAt: `${today} 08:30`
+        });
+      });
+
+      // 2. 車輛保險即將到期與已到期
+      state.insurancePolicies.forEach(p => {
+        const st = getPolicyStatus(p);
+        const cust = state.customers.find(c => c.id === p.customerId);
+        const veh = state.vehicles.find(v => v.id === p.vehicleId);
+        if (st.code === 'EXPIRED') {
+          generated.push({
+            id: `rem_pol_exp_${p.id}`,
+            title: `車輛保險已到期：${veh?.licensePlate || p.policyNumber}`,
+            desc: `${cust?.companyName || ''}・${p.insurer} 已於 ${p.expiryDate} 到期，請盡速辦理續保`,
+            targetTab: 'insurance',
+            targetId: p.id,
+            createdAt: `${today} 08:30`
+          });
+        } else if (st.code === 'SOON') {
+          generated.push({
+            id: `rem_pol_soon_${p.id}`,
+            title: `車輛保險即將到期（${st.label}）：${veh?.licensePlate || p.policyNumber}`,
+            desc: `${cust?.companyName || ''}・${p.insurer} 將於 ${p.expiryDate} 到期`,
+            targetTab: 'insurance',
+            targetId: p.id,
+            createdAt: `${today} 08:30`
+          });
+        }
+      });
+
+      // 3. 成交案件進度延遲與近期預計交車
+      state.salesCases.forEach(sc => {
+        const prog = calcCaseProgress(sc);
+        const cust = state.customers.find(c => c.id === sc.customerId);
+        if (prog.percent < 100 && sc.expectedDeliveryDate) {
+          if (sc.expectedDeliveryDate < today) {
+            generated.push({
+              id: `rem_case_delay_${sc.id}`,
+              title: `成交案件進度延遲提醒：${sc.caseNumber}`,
+              desc: `${cust?.companyName || ''}・原預計 ${sc.expectedDeliveryDate} 交車，目前「${prog.currentStageName}」`,
+              targetTab: 'cases',
+              targetId: sc.id,
+              createdAt: `${today} 08:30`
+            });
+          } else if (diffDaysFromToday(sc.expectedDeliveryDate) <= 7) {
+            generated.push({
+              id: `rem_case_deliv_${sc.id}`,
+              title: `近期預計交車提醒：${sc.caseNumber}`,
+              desc: `${cust?.companyName || ''}・預計交車日 ${sc.expectedDeliveryDate}`,
+              targetTab: 'cases',
+              targetId: sc.id,
+              createdAt: `${today} 08:30`
+            });
+          }
+        }
+      });
+
+      const existingMap = new Map(state.notifications.map(n => [n.id, n]));
+      state.notifications = generated.map(item => ({
+        ...item,
+        isRead: existingMap.has(item.id) ? existingMap.get(item.id).isRead : false
+      }));
+
+      if (notifyToast) {
+        showToast(`已完成條件掃描，共 ${state.notifications.length} 則提醒`);
+        renderNotifModal();
+      }
+      renderApp();
+    }
+
+    // =========================================================================
+    // 6. 通用 UI 工具（Toast / Modal / Confirm / XSS Escape）
+    // =========================================================================
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatTaxId(taxId) {
+      if (!taxId) return '未填寫';
+      if (!state.settings.maskTaxId) return taxId;
+      return taxId.length >= 8 ? `${taxId.slice(0, 2)}****${taxId.slice(-2)}` : taxId;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const id = 'toast_' + Date.now();
+      const bg = type === 'error' ? 'bg-rose-600' : type === 'warning' ? 'bg-amber-600' : 'bg-slate-900';
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = `${bg} text-white text-xs sm:text-sm px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-2`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => { const t = document.getElementById(id); if (t) t.remove(); }, 3200);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      document.getElementById('confirmOkBtn').onclick = () => {
+        closeModal('confirmModal');
+        onConfirm();
+      };
+      openModal('confirmModal');
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      if (id === 'firebaseModal') renderFirebaseModal();
+      if (id === 'notifModal') renderNotifModal();
+      if (id === 'optionsModal') renderOptionsModal();
+      if (id === 'excelModal') renderExcelModal();
+      if (id === 'securityModal') renderSecurityModal();
+      lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function switchMainTab(tab, options = {}) {
+      ui.mainTab = tab;
+      if (options.customerId !== undefined) {
+        ui.selectedCustomerId = options.customerId;
+      } else if (tab !== 'customers') {
+        ui.selectedCustomerId = null;
+      }
+      if (options.customerDetailTab) ui.customerDetailTab = options.customerDetailTab;
+      if (options.visitSubTab) ui.visitSubTab = options.visitSubTab;
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // 7. 主畫面渲染引擎（首頁 / 客戶 / 拜訪 / 成交 / 保險）
+    // =========================================================================
+    function renderApp() {
+      ['home', 'customers', 'visits', 'cases', 'insurance'].forEach(t => {
+        const btn = document.getElementById(`nav-${t}`);
+        if (!btn) return;
+        if (t === ui.mainTab) {
+          btn.classList.remove('text-slate-500');
+          btn.classList.add('text-blue-600', 'bg-blue-50/70');
+        } else {
+          btn.classList.add('text-slate-500');
+          btn.classList.remove('text-blue-600', 'bg-blue-50/70');
+        }
+      });
+
+      const unreadCount = state.notifications.filter(n => !n.isRead).length;
+      const badge = document.getElementById('notifBadge');
+      if (unreadCount > 0) {
+        badge.textContent = unreadCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      const main = document.getElementById('appMain');
+      if (ui.mainTab === 'home') main.innerHTML = renderHomeView();
+      else if (ui.mainTab === 'customers') main.innerHTML = ui.selectedCustomerId ? renderCustomerDetailView(ui.selectedCustomerId) : renderCustomersListView();
+      else if (ui.mainTab === 'visits') main.innerHTML = renderVisitsView();
+      else if (ui.mainTab === 'cases') main.innerHTML = renderCasesView();
+      else if (ui.mainTab === 'insurance') main.innerHTML = renderInsuranceView();
+
+      lucide.createIcons();
+    }
+
+    // ---------- 7.1 首頁儀表板 ----------
+    function renderHomeView() {
+      const today = getTaipeiTodayStr();
+      const thisMonth = today.slice(0, 7);
+      const activeCustomers = state.customers.filter(c => !c.isDeleted);
+      const monthVisits = state.visits.filter(v => (v.visitedAt || '').startsWith(thisMonth));
+      const followUpCustomers = activeCustomers.filter(c => c.nextFollowUpDate && c.nextFollowUpDate <= today);
+      const activeCases = state.salesCases.filter(sc => calcCaseProgress(sc).percent < 100);
+      const monthVehicles = state.vehicles.filter(v => {
+        const sc = state.salesCases.find(c => c.id === v.salesCaseId);
+        return sc && (sc.createdAt || '').startsWith(thisMonth);
+      });
+
+      let soonPolCount = 0;
+      let expiredPolCount = 0;
+      const urgentPolicies = [];
+      state.insurancePolicies.forEach(p => {
+        const st = getPolicyStatus(p);
+        if (st.code === 'SOON') { soonPolCount++; urgentPolicies.push({ policy: p, status: st }); }
+        else if (st.code === 'EXPIRED') { expiredPolCount++; urgentPolicies.push({ policy: p, status: st }); }
+      });
+
+      const upcomingDeliveries = state.vehicles.filter(v => v.status !== '已交車營運中');
+
+      return `
+        <!-- 快速操作 -->
+        <section class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/80">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i> 快速操作
+            </h2>
+            <span class="text-[11px] text-slate-400">今日日期：${today}</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
+            <button onclick="openCustomerForm()" class="flex flex-col items-center justify-center p-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 transition gap-1">
+              <i data-lucide="user-plus" class="w-5 h-5"></i>
+              <span class="text-[11px] font-semibold text-center leading-tight">新增客戶</span>
+            </button>
+            <button onclick="openVisitForm()" class="flex flex-col items-center justify-center p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition gap-1">
+              <i data-lucide="clipboard-plus" class="w-5 h-5"></i>
+              <span class="text-[11px] font-semibold text-center leading-tight">新增拜訪</span>
+            </button>
+            <button onclick="openCaseForm()" class="flex flex-col items-center justify-center p-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition gap-1">
+              <i data-lucide="file-plus-2" class="w-5 h-5"></i>
+              <span class="text-[11px] font-semibold text-center leading-tight">新增成交</span>
+            </button>
+            <button onclick="openVehicleForm()" class="flex flex-col items-center justify-center p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition gap-1">
+              <i data-lucide="truck" class="w-5 h-5"></i>
+              <span class="text-[11px] font-semibold text-center leading-tight">新增車輛</span>
+            </button>
+            <button onclick="openPolicyForm()" class="flex flex-col items-center justify-center p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 transition gap-1">
+              <i data-lucide="shield-plus" class="w-5 h-5"></i>
+              <span class="text-[11px] font-semibold text-center leading-tight">新增保險</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 7 項統計資訊 -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div onclick="switchMainTab('customers')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-blue-300 transition">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>客戶總數</span><i data-lucide="building-2" class="w-4 h-4 text-blue-600"></i></div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">${activeCustomers.length} <span class="text-xs font-normal text-slate-400">家</span></div>
+          </div>
+          <div onclick="switchMainTab('visits')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-blue-300 transition">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>本月拜訪次數</span><i data-lucide="footprints" class="w-4 h-4 text-emerald-600"></i></div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">${monthVisits.length} <span class="text-xs font-normal text-slate-400">次</span></div>
+          </div>
+          <div onclick="switchMainTab('customers')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>待追蹤客戶數</span><i data-lucide="clock-alert" class="w-4 h-4 text-amber-500"></i></div>
+            <div class="text-2xl font-bold text-amber-600 mt-1">${followUpCustomers.length} <span class="text-xs font-normal text-slate-400">位</span></div>
+          </div>
+          <div onclick="switchMainTab('cases')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-indigo-300 transition">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>進行中成交案件</span><i data-lucide="briefcase" class="w-4 h-4 text-indigo-600"></i></div>
+            <div class="text-2xl font-bold text-indigo-600 mt-1">${activeCases.length} <span class="text-xs font-normal text-slate-400">件</span></div>
+          </div>
+          <div onclick="switchMainTab('cases')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-blue-300 transition">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>本月成交車輛數</span><i data-lucide="truck" class="w-4 h-4 text-sky-600"></i></div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">${monthVehicles.length} <span class="text-xs font-normal text-slate-400">台</span></div>
+          </div>
+          <div onclick="ui.insuranceFilter='SOON'; switchMainTab('insurance')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>即將到期保險</span><i data-lucide="shield-alert" class="w-4 h-4 text-amber-500"></i></div>
+            <div class="text-2xl font-bold text-amber-600 mt-1">${soonPolCount} <span class="text-xs font-normal text-slate-400">張</span></div>
+          </div>
+          <div onclick="ui.insuranceFilter='EXPIRED'; switchMainTab('insurance')" class="cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-rose-300 transition col-span-2">
+            <div class="flex items-center justify-between text-slate-500 text-xs"><span>已到期保險數（需立即續保）</span><i data-lucide="shield-off" class="w-4 h-4 text-rose-600"></i></div>
+            <div class="flex items-baseline justify-between mt-1">
+              <div class="text-2xl font-bold text-rose-600">${expiredPolCount} <span class="text-xs font-normal text-slate-400">張</span></div>
+              <span class="text-xs text-rose-600 font-medium underline">前往處理續保 →</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 今日工作：今日預計拜訪及應聯絡客戶 -->
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+              今日預計拜訪及應聯絡客戶（${followUpCustomers.length}）
+            </h2>
+            <button onclick="switchMainTab('visits', { visitSubTab: 'map' })" class="text-xs bg-blue-600 text-white px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 hover:bg-blue-700">
+              <i data-lucide="route" class="w-3.5 h-3.5"></i> 規劃拜訪路線
+            </button>
+          </div>
+          ${followUpCustomers.length === 0 ? `<p class="text-xs text-slate-400 py-2">今日暫無待追蹤聯絡客戶。</p>` : `
+            <div class="divide-y divide-slate-100">
+              ${followUpCustomers.map(c => `
+                <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(c.companyName)}</span>
+                      <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${escapeHtml(c.tier)}</span>
+                    </div>
+                    <p class="text-xs text-slate-600 mt-0.5 truncate">${escapeHtml(c.nextFollowUpNote || '定期追蹤聯絡')}</p>
+                    <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-3">
+                      <span>聯絡人：${escapeHtml(c.contactName)}</span>
+                      <a href="tel:${escapeHtml(c.phone)}" class="text-blue-600 font-medium hover:underline">${escapeHtml(c.phone)}</a>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="openVisitForm('${c.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-medium hover:bg-emerald-100">寫拜訪紀錄</button>
+                    <button onclick="switchMainTab('customers', { customerId: '${c.id}' })" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">客戶檔案</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </section>
+
+        <!-- 今日工作：即將到期的保險 -->
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+              即將到期與已到期保險（${urgentPolicies.length}）
+            </h2>
+            <button onclick="switchMainTab('insurance')" class="text-xs text-blue-600 font-medium hover:underline">查看全部保單</button>
+          </div>
+          ${urgentPolicies.length === 0 ? `<p class="text-xs text-slate-400 py-2">目前無即將到期或已到期保單。</p>` : `
+            <div class="space-y-2">
+              ${urgentPolicies.map(({ policy, status }) => {
+                const cust = state.customers.find(c => c.id === policy.customerId);
+                const veh = state.vehicles.find(v => v.id === policy.vehicleId);
+                return `
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-bold px-2 py-0.5 rounded-md ${status.badgeClass}">${status.label}</span>
+                        <span class="font-bold text-sm text-slate-900">${escapeHtml(veh?.licensePlate || '未領牌')}</span>
+                        <span class="text-xs text-slate-500">（${escapeHtml(cust?.companyName || '')}）</span>
+                      </div>
+                      <p class="text-xs text-slate-600 mt-1">${escapeHtml(policy.insurer)}・${escapeHtml(policy.insuranceType)}・到期日：${policy.expiryDate}</p>
+                    </div>
+                    <button onclick="renewPolicy('${policy.id}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shrink-0">一鍵建立續保</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </section>
+
+        <!-- 今日工作：待處理成交案件 & 近期預計交車車輛 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
+              待處理成交案件（${activeCases.length}）
+            </h2>
+            <div class="space-y-2.5">
+              ${activeCases.map(sc => {
+                const cust = state.customers.find(c => c.id === sc.customerId);
+                const prog = calcCaseProgress(sc);
+                const isDelayed = sc.expectedDeliveryDate && sc.expectedDeliveryDate < today;
+                return `
+                  <div onclick="ui.expandedCaseId='${sc.id}'; switchMainTab('cases')" class="cursor-pointer p-3 rounded-xl border ${isDelayed ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50'} hover:border-blue-400 transition">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-bold text-indigo-700">${escapeHtml(sc.caseNumber)}</span>
+                      <span class="font-semibold ${isDelayed ? 'text-rose-600' : 'text-slate-600'}">${isDelayed ? '⚠ 已逾期交車日 ' : '預計交車 '}${sc.expectedDeliveryDate}</span>
+                    </div>
+                    <div class="font-bold text-sm text-slate-900 mt-1">${escapeHtml(cust?.companyName || '')}</div>
+                    <div class="flex items-center justify-between text-xs text-slate-500 mt-1">
+                      <span>目前階段：${escapeHtml(prog.currentStageName)}</span>
+                      <span class="font-bold text-slate-700">${prog.percent}%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-200 rounded-full mt-1.5 overflow-hidden">
+                      <div class="h-full bg-indigo-600 rounded-full" style="width: ${prog.percent}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+            <h2 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+              近期預計交車車輛（${upcomingDeliveries.length}）
+            </h2>
+            <div class="space-y-2.5">
+              ${upcomingDeliveries.map(v => {
+                const cust = state.customers.find(c => c.id === v.customerId);
+                return `
+                  <div onclick="switchMainTab('customers', { customerId: '${v.customerId}', customerDetailTab: 'vehicles' })" class="cursor-pointer p-3 rounded-xl border border-slate-200 bg-slate-50 hover:border-blue-400 transition">
+                    <div class="flex items-center justify-between">
+                      <span class="font-bold text-sm text-slate-900">${escapeHtml(v.licensePlate || '待領牌')}・${escapeHtml(v.model)}</span>
+                      <span class="text-[11px] px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">${escapeHtml(v.status)}</span>
+                    </div>
+                    <div class="text-xs text-slate-600 mt-1">客戶：${escapeHtml(cust?.companyName || '')}・顏色：${escapeHtml(v.color)}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">引擎號碼：${escapeHtml(v.engineNumber)}・預計交車：${v.expectedDeliveryDate || '未定'}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // ---------- 7.2 客戶列表與六大分頁 ----------
+    function renderCustomersListView() {
+      const tiers = state.customOptions.customer_tier;
+      const tags = state.customOptions.customer_tag;
+      const q = ui.customerSearch.trim().toLowerCase();
+
+      const filtered = state.customers.filter(c => {
+        if (!state.settings.showArchivedCustomers && c.isDeleted) return false;
+        if (state.settings.showArchivedCustomers && !c.isDeleted) return false;
+        if (ui.customerTierFilter !== 'ALL' && c.tier !== ui.customerTierFilter) return false;
+        if (ui.customerTagFilter !== 'ALL' && !(c.tags || []).includes(ui.customerTagFilter)) return false;
+        if (!q) return true;
+        return (
+          (c.companyName || '').toLowerCase().includes(q) ||
+          (c.taxId || '').toLowerCase().includes(q) ||
+          (c.contactName || '').toLowerCase().includes(q) ||
+          (c.phone || '').toLowerCase().includes(q)
+        );
+      });
+
+      const archivedCount = state.customers.filter(c => c.isDeleted).length;
+
+      return `
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-base text-slate-900">客戶資料管理</h2>
+              <p class="text-xs text-slate-500">點擊客戶進入完整檔案（基本資料、拜訪、成交、車輛、保險、附件六大分頁）</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="state.settings.maskTaxId = !state.settings.maskTaxId; persistSettingsAndOptions(); renderApp();"
+                class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-1">
+                <i data-lucide="${state.settings.maskTaxId ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
+                統編${state.settings.maskTaxId ? '遮罩中' : '明碼'}
+              </button>
+              <button onclick="openCustomerForm()" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 flex items-center gap-1 shadow-xs">
+                <i data-lucide="plus" class="w-4 h-4"></i> 新增客戶
+              </button>
+            </div>
+          </div>
+
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" value="${escapeHtml(ui.customerSearch)}"
+              oninput="ui.customerSearch = this.value; renderApp();"
+              placeholder="搜尋公司名稱、統一編號、聯絡人姓名或電話..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select onchange="ui.customerTierFilter = this.value; renderApp();" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
+              <option value="ALL">所有客戶分類</option>
+              ${tiers.map(t => `<option value="${escapeHtml(t.label)}" ${ui.customerTierFilter === t.label ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+            </select>
+            <select onchange="ui.customerTagFilter = this.value; renderApp();" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50">
+              <option value="ALL">所有客戶標籤</option>
+              ${tags.map(t => `<option value="${escapeHtml(t.label)}" ${ui.customerTagFilter === t.label ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+            </select>
+            <button onclick="state.settings.showArchivedCustomers = !state.settings.showArchivedCustomers; renderApp();"
+              class="ml-auto px-2.5 py-1.5 rounded-xl text-xs font-medium border ${state.settings.showArchivedCustomers ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-600'}">
+              ${state.settings.showArchivedCustomers ? '← 返回正常客戶清單' : `已封存軟刪除 (${archivedCount})`}
+            </button>
+          </div>
+        </section>
+
+        <section class="space-y-2.5">
+          ${filtered.length === 0 ? `<div class="bg-white rounded-2xl p-8 text-center border border-slate-200/80 text-slate-400 text-sm">找不到符合條件的客戶資料</div>` : filtered.map(c => {
+            const vehCount = state.vehicles.filter(v => v.customerId === c.id).length;
+            const caseCount = state.salesCases.filter(sc => sc.customerId === c.id).length;
+            const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}`;
+            return `
+              <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 hover:border-blue-300 transition space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div onclick="switchMainTab('customers', { customerId: '${c.id}', customerDetailTab: 'info' })" class="cursor-pointer min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="font-bold text-base text-slate-900">${escapeHtml(c.companyName)}</h3>
+                      <span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">${escapeHtml(c.tier)}</span>
+                      ${c.isDeleted ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">已軟刪除封存</span>` : ''}
+                    </div>
+                    <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                      <span>統編：${formatTaxId(c.taxId)}</span>
+                      <span>聯絡人：${escapeHtml(c.contactName)}</span>
+                      <span>最後接觸：${escapeHtml(c.lastContactAt || '無')}</span>
+                    </div>
+                  </div>
+                  ${c.isDeleted ? `
+                    <button onclick="restoreCustomer('${c.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shrink-0">還原客戶</button>
+                  ` : `
+                    <button onclick="switchMainTab('customers', { customerId: '${c.id}', customerDetailTab: 'info' })" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 shrink-0">進入檔案</button>
+                  `}
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  ${(c.tags || []).map(tag => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600"># ${escapeHtml(tag)}</span>`).join('')}
+                  <span class="text-[11px] px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-medium">成交 ${caseCount} 案</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-medium">車輛 ${vehCount} 台</span>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-3">
+                    <a href="tel:${escapeHtml(c.phone)}" class="inline-flex items-center gap-1 text-blue-600 font-semibold hover:underline">
+                      <i data-lucide="phone-call" class="w-3.5 h-3.5"></i> ${escapeHtml(c.phone)}
+                    </a>
+                    <a href="${mapUrl}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 text-slate-600 hover:text-blue-600 truncate max-w-[200px] sm:max-w-xs">
+                      <i data-lucide="map-pin" class="w-3.5 h-3.5 text-rose-500 shrink-0"></i>
+                      <span class="truncate">${escapeHtml(c.address)}</span>
+                    </a>
+                  </div>
+                  ${!c.isDeleted ? `
+                    <button onclick="openVisitForm('${c.id}')" class="text-emerald-700 font-semibold hover:underline flex items-center gap-1">
+                      <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> 記錄拜訪
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </section>
+      `;
+    }
+
+    function renderCustomerDetailView(customerId) {
+      const c = state.customers.find(item => item.id === customerId);
+      if (!c) { ui.selectedCustomerId = null; return renderCustomersListView(); }
+
+      const custContacts = state.contacts.filter(ct => ct.customerId === c.id);
+      const custVisits = state.visits.filter(v => v.customerId === c.id).sort((a, b) => (b.visitedAt || '').localeCompare(a.visitedAt || ''));
+      const custCases = state.salesCases.filter(sc => sc.customerId === c.id);
+      const custVehicles = state.vehicles.filter(v => v.customerId === c.id);
+      const custPolicies = state.insurancePolicies.filter(p => p.customerId === c.id);
+      const custFiles = state.attachments.filter(f => f.customerId === c.id);
+
+      const subTabs = [
+        { id: 'info', label: '1.基本資料' },
+        { id: 'visits', label: `2.拜訪(${custVisits.length})` },
+        { id: 'cases', label: `3.成交(${custCases.length})` },
+        { id: 'vehicles', label: `4.車輛(${custVehicles.length})` },
+        { id: 'insurance', label: `5.保險(${custPolicies.length})` },
+        { id: 'files', label: `6.附件(${custFiles.length})` }
+      ];
+
+      let tabContent = '';
+      if (ui.customerDetailTab === 'info') {
+        const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}`;
+        tabContent = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div class="p-3 rounded-xl bg-slate-50">
+                <div class="text-xs text-slate-400">統一編號／身分證</div>
+                <div class="font-semibold text-slate-900 mt-0.5 flex items-center justify-between">
+                  <span>${formatTaxId(c.taxId)}</span>
+                  <button onclick="state.settings.maskTaxId = !state.settings.maskTaxId; persistSettingsAndOptions(); renderApp();" class="text-xs text-blue-600 underline">
+                    ${state.settings.maskTaxId ? '顯示完整' : '遮罩保護'}
+                  </button>
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50">
+                <div class="text-xs text-slate-400">最後接觸時間（拜訪自動更新）</div>
+                <div class="font-semibold text-slate-900 mt-0.5">${escapeHtml(c.lastContactAt || '尚無紀錄')}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 sm:col-span-2">
+                <div class="text-xs text-slate-400">公司地址與 Google Maps 定位</div>
+                <div class="mt-0.5 flex items-center justify-between gap-2">
+                  <span class="font-semibold text-slate-900">${escapeHtml(c.address)}</span>
+                  <a href="${mapUrl}" target="_blank" rel="noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-medium shrink-0">開啟地圖</a>
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 sm:col-span-2">
+                <div class="text-xs text-slate-400">客戶備註</div>
+                <p class="text-slate-700 mt-1 leading-relaxed">${escapeHtml(c.notes || '無備註')}</p>
+              </div>
+            </div>
+
+            <div class="border-t border-slate-200 pt-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-sm text-slate-900">客戶聯絡人清單（支援多位聯絡人）</h4>
+                <button onclick="openAddContactForm('${c.id}')" class="text-xs bg-slate-900 text-white px-2.5 py-1 rounded-lg font-medium">+ 新增聯絡人</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${custContacts.map(ct => `
+                  <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">
+                        ${escapeHtml(ct.name)} <span class="text-xs font-normal text-slate-500">${escapeHtml(ct.title || '')}</span>
+                        ${ct.isPrimary ? `<span class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded ml-1">主要</span>` : ''}
+                      </div>
+                      <div class="text-xs text-slate-500 mt-0.5">市話：${escapeHtml(ct.phone)} ${ct.mobile ? `・手機：${escapeHtml(ct.mobile)}` : ''}</div>
+                    </div>
+                    <a href="tel:${escapeHtml(ct.mobile || ct.phone)}" class="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100">
+                      <i data-lucide="phone" class="w-4 h-4"></i>
+                    </a>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="border-t border-slate-200 pt-3 flex flex-wrap justify-between items-center gap-2">
+              <button onclick="openCustomerForm('${c.id}')" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">編輯客戶基本資料</button>
+              ${c.isDeleted ? `
+                <button onclick="restoreCustomer('${c.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">還原此客戶檔案</button>
+              ` : `
+                <button onclick="softDeleteCustomer('${c.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold">
+                  軟刪除客戶（保留歷史案件/車輛/保單）
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      } else if (ui.customerDetailTab === 'visits') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-500">時間軸依最新拜訪優先排列</span>
+              <button onclick="openVisitForm('${c.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">+ 新增拜訪紀錄</button>
+            </div>
+            ${custVisits.length === 0 ? `<p class="text-sm text-slate-400 py-4 text-center">尚無拜訪紀錄</p>` : `
+              <div class="relative pl-4 border-l-2 border-blue-200 space-y-3">
+                ${custVisits.map(v => `
+                  <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 relative">
+                    <span class="w-2.5 h-2.5 rounded-full bg-blue-600 absolute -left-[21px] top-4 ring-4 ring-white"></span>
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
+                      <span class="font-bold text-slate-800">${escapeHtml(v.visitedAt)}</span>
+                      <div class="flex gap-1.5">
+                        <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">${escapeHtml(v.reason)}</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-medium">${escapeHtml(v.outcome)}</span>
+                      </div>
+                    </div>
+                    <p class="text-sm text-slate-700 mt-2 leading-relaxed">${escapeHtml(v.content)}</p>
+                    ${v.nextFollowUpDate ? `
+                      <div class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-amber-700 flex items-center gap-1.5">
+                        <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+                        <span>下次追蹤 (${v.nextFollowUpDate})：${escapeHtml(v.nextAction || '')}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (ui.customerDetailTab === 'cases') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-500">同一客戶可建立多筆購車成交案件</span>
+              <button onclick="openCaseForm('${c.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">+ 新增成交案件</button>
+            </div>
+            ${custCases.length === 0 ? `<p class="text-sm text-slate-400 py-4 text-center">尚無成交案件</p>` : custCases.map(sc => renderCaseCard(sc, true)).join('')}
+          </div>
+        `;
+      } else if (ui.customerDetailTab === 'vehicles') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-500">每台車輛皆具備獨立車型、引擎編號與車牌</span>
+              <button onclick="openVehicleForm('${c.id}')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">+ 新增獨立車輛</button>
+            </div>
+            ${custVehicles.length === 0 ? `<p class="text-sm text-slate-400 py-4 text-center">尚無車輛資料</p>` : custVehicles.map(v => {
+              const linkedCase = state.salesCases.find(sc => sc.id === v.salesCaseId);
+              const vehPols = state.insurancePolicies.filter(p => p.vehicleId === v.id);
+              return `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <div class="font-bold text-sm text-slate-900">${escapeHtml(v.licensePlate || '尚未領牌')} — ${escapeHtml(v.model)}</div>
+                    <span class="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-medium">${escapeHtml(v.status)}</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                    <div>車身顏色：${escapeHtml(v.color)}</div>
+                    <div>引擎編號：<span class="font-mono font-semibold text-slate-800">${escapeHtml(v.engineNumber)}</span></div>
+                    <div>關聯案件：${linkedCase ? escapeHtml(linkedCase.caseNumber) : '既有車隊建檔'}</div>
+                    <div>預計/實際交車：${v.actualDeliveryDate || v.expectedDeliveryDate || '未定'}</div>
+                  </div>
+                  <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">累計保單紀錄：${vehPols.length} 筆</span>
+                    <button onclick="openPolicyForm('${c.id}', '${v.id}')" class="text-blue-600 font-semibold hover:underline">+ 為此車新增保單</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (ui.customerDetailTab === 'insurance') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs text-slate-500">續保保留歷年保單不覆蓋，可檢視保費變化</span>
+              <button onclick="openPolicyForm('${c.id}')" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold">+ 新增保險紀錄</button>
+            </div>
+            ${custPolicies.length === 0 ? `<p class="text-sm text-slate-400 py-4 text-center">尚無保險紀錄</p>` : custPolicies.map(p => renderPolicyCard(p)).join('')}
+          </div>
+        `;
+      } else if (ui.customerDetailTab === 'files') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-slate-500">${cloud.isCloudMode ? '已連接 Firebase Storage 雲端真實檔案上傳' : '本地展示模式（連接 Firebase 後自動上傳至 Storage）'}</span>
+              <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i> 選擇檔案/照片上傳
+                <input type="file" class="hidden" onchange="handleAttachmentUpload(event, '${c.id}')" />
+              </label>
+            </div>
+            ${custFiles.length === 0 ? `<p class="text-sm text-slate-400 py-4 text-center">尚無附件檔案</p>` : `
+              <div class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                ${custFiles.map(f => `
+                  <div class="p-3 bg-white flex items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                      </div>
+                      <div class="min-w-0">
+                        <div class="font-bold text-slate-900 truncate">${escapeHtml(f.fileName)}</div>
+                        <div class="text-slate-400">${escapeHtml(f.refType)} (${escapeHtml(f.refLabel)})・${f.fileSize}・${f.uploadedAt}</div>
+                      </div>
+                    </div>
+                    ${f.downloadUrl ? `
+                      <a href="${escapeHtml(f.downloadUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-medium shrink-0">雲端下載</a>
+                    ` : `
+                      <button onclick="showToast('本地展示檔案：${escapeHtml(f.fileName)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium shrink-0">檢視</button>
+                    `}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      }
+
+      return `
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <button onclick="ui.selectedCustomerId = null; renderApp();" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 px-3 py-1.5 rounded-xl">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> 返回客戶列表
+            </button>
+            <div class="flex items-center gap-1.5">
+              <a href="tel:${escapeHtml(c.phone)}" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold flex items-center gap-1">
+                <i data-lucide="phone" class="w-3.5 h-3.5"></i> 撥號
+              </a>
+              <button onclick="openVisitForm('${c.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">+ 拜訪</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-lg font-bold text-slate-900">${escapeHtml(c.companyName)}</h2>
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-medium">${escapeHtml(c.tier)}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mt-1.5">
+              ${(c.tags || []).map(t => `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600"># ${escapeHtml(t)}</span>`).join('')}
+            </div>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar border-b border-slate-200 pb-2">
+            ${subTabs.map(st => `
+              <button onclick="ui.customerDetailTab = '${st.id}'; renderApp();"
+                class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${ui.customerDetailTab === st.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                ${st.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <div>${tabContent}</div>
+        </section>
+      `;
+    }
+
+    // ---------- 7.3 拜訪與 Google Maps 路線規劃 ----------
+    function renderVisitsView() {
+      const sortedVisits = [...state.visits].sort((a, b) => (b.visitedAt || '').localeCompare(a.visitedAt || ''));
+
+      return `
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-base text-slate-900">客戶拜訪與路線規劃</h2>
+              <p class="text-xs text-slate-500">記錄每次拜訪歷程，或透過地圖自動編排多點拜訪路線</p>
+            </div>
+            <button onclick="openVisitForm()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 flex items-center gap-1">
+              <i data-lucide="plus" class="w-4 h-4"></i> 新增拜訪
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+            <button onclick="ui.visitSubTab = 'timeline'; renderApp();"
+              class="py-2 rounded-lg text-xs font-bold transition ${ui.visitSubTab === 'timeline' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">
+              全客戶拜訪時間軸 (${sortedVisits.length})
+            </button>
+            <button onclick="ui.visitSubTab = 'map'; renderApp();"
+              class="py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 ${ui.visitSubTab === 'map' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}">
+              <i data-lucide="map" class="w-3.5 h-3.5"></i> 客戶地圖與路線規劃
+            </button>
+          </div>
+        </section>
+
+        ${ui.visitSubTab === 'timeline' ? `
+          <section class="space-y-2.5">
+            ${sortedVisits.map(v => {
+              const cust = state.customers.find(c => c.id === v.customerId);
+              return `
+                <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div onclick="if('${v.customerId}') switchMainTab('customers', { customerId: '${v.customerId}' })" class="cursor-pointer font-bold text-sm text-blue-700 hover:underline">
+                      ${escapeHtml(cust?.companyName || '未知客戶')}
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs">
+                      <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">${escapeHtml(v.reason)}</span>
+                      <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">${escapeHtml(v.outcome)}</span>
+                    </div>
+                  </div>
+                  <div class="text-xs text-slate-400">拜訪時間：${escapeHtml(v.visitedAt)}</div>
+                  <p class="text-sm text-slate-700 leading-relaxed">${escapeHtml(v.content)}</p>
+                  ${v.nextFollowUpDate ? `
+                    <div class="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/70 text-xs text-amber-800 flex items-center justify-between gap-2">
+                      <span>下次追蹤 (${v.nextFollowUpDate})：${escapeHtml(v.nextAction || '')}</span>
+                      <button onclick="openVisitForm('${v.customerId}')" class="text-amber-900 font-bold underline shrink-0">再次拜訪</button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </section>
+        ` : renderMapAndRoutePlanner()}
+      `;
+    }
+
+    function renderMapAndRoutePlanner() {
+      const activeCustomers = state.customers.filter(c => !c.isDeleted);
+      const regions = [...new Set(activeCustomers.map(c => c.region).filter(Boolean))];
+      const tiers = state.customOptions.customer_tier;
+
+      const mapCustomers = activeCustomers.filter(c => {
+        if (ui.mapRegionFilter !== 'ALL' && c.region !== ui.mapRegionFilter) return false;
+        if (ui.mapTierFilter !== 'ALL' && c.tier !== ui.mapTierFilter) return false;
+        return true;
+      });
+
+      const routeCustomers = ui.routeCustomerIds
+        .map(id => activeCustomers.find(c => c.id === id))
+        .filter(Boolean);
+
+      const waypoints = routeCustomers.map(c => encodeURIComponent(c.address)).join('|');
+      const gmapsNavUrl = routeCustomers.length > 0
+        ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ui.routeStart)}&destination=${encodeURIComponent(ui.routeEnd)}&waypoints=${waypoints}&travelmode=driving`
+        : `https://www.google.com/maps`;
+
+      return `
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="map-pin" class="w-4 h-4 text-rose-500"></i> 客戶地理分佈地圖（點擊標記加入路線）
+            </h3>
+            <div class="flex gap-2">
+              <select onchange="ui.mapRegionFilter = this.value; renderApp();" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs">
+                <option value="ALL">全部區域 (${activeCustomers.length})</option>
+                ${regions.map(r => `<option value="${escapeHtml(r)}" ${ui.mapRegionFilter === r ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
+              </select>
+              <select onchange="ui.mapTierFilter = this.value; renderApp();" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs">
+                <option value="ALL">全部分類</option>
+                ${tiers.map(t => `<option value="${escapeHtml(t.label)}" ${ui.mapTierFilter === t.label ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="relative w-full h-64 rounded-2xl bg-slate-100 border border-slate-300 overflow-hidden">
+            <svg viewBox="0 0 600 260" class="w-full h-full object-cover">
+              <rect width="600" height="260" fill="#e2e8f0" />
+              <path d="M0,40 Q180,20 350,60 T600,30 L600,0 L0,0 Z" fill="#cbd5e1" />
+              <circle cx="490" cy="190" r="65" fill="#d1fae5" opacity="0.7" />
+              <path d="M 30 230 Q 220 150 560 40" stroke="#f59e0b" stroke-width="5" fill="none" opacity="0.75" />
+              <path d="M 60 30 Q 260 120 520 240" stroke="#ffffff" stroke-width="6" fill="none" />
+              <path d="M 10 130 L 590 130" stroke="#ffffff" stroke-width="4" fill="none" />
+              <text x="450" y="32" font-size="10" fill="#92400e" font-weight="bold">國道一號 / 機場支線</text>
+            </svg>
+
+            ${mapCustomers.map(c => {
+              const leftPct = Math.min(84, Math.max(12, (((c.lng || 121.28) - 121.18) / 0.22) * 75 + 12));
+              const topPct = Math.min(78, Math.max(16, (1 - ((c.lat || 24.98) - 24.92) / 0.18) * 65 + 15));
+              const inRoute = ui.routeCustomerIds.includes(c.id);
+              return `
+                <div style="left: ${leftPct}%; top: ${topPct}%;" class="absolute -translate-x-1/2 -translate-y-1/2">
+                  <button onclick="toggleRouteCustomer('${c.id}')"
+                    class="relative flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md transition ${inRoute ? 'bg-blue-600 text-white map-pulse' : 'bg-white text-slate-800 border border-slate-300 hover:bg-slate-900 hover:text-white'}">
+                    <span>${inRoute ? (ui.routeCustomerIds.indexOf(c.id) + 1) : '📍'}</span>
+                    <span class="max-w-[95px] truncate">${escapeHtml(c.companyName.slice(0, 6))}</span>
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-sm text-slate-900">拜訪路線順序規劃（${routeCustomers.length} 個停靠點）</h3>
+              <p class="text-xs text-slate-500">可依距離自動排序或手動調整上下順序，一鍵開啟 Google Maps 導航</p>
+            </div>
+            <button onclick="autoSortRouteByDistance()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-600"></i> 依地理距離自動排序
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div>
+              <label class="text-slate-500 block mb-1">出發起點</label>
+              <input type="text" value="${escapeHtml(ui.routeStart)}" oninput="ui.routeStart = this.value" class="w-full px-3 py-1.5 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-slate-500 block mb-1">返回終點</label>
+              <input type="text" value="${escapeHtml(ui.routeEnd)}" oninput="ui.routeEnd = this.value" class="w-full px-3 py-1.5 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            ${routeCustomers.length === 0 ? `<p class="text-xs text-slate-400 py-3 text-center">請從上方地圖點擊客戶標記加入路線</p>` : routeCustomers.map((c, idx) => `
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                  <div class="min-w-0">
+                    <div class="font-bold text-sm text-slate-900 truncate">${escapeHtml(c.companyName)}</div>
+                    <div class="text-xs text-slate-500 truncate">${escapeHtml(c.address)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="moveRouteCustomer(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 bg-white disabled:opacity-30"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="moveRouteCustomer(${idx}, 1)" ${idx === routeCustomers.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 bg-white disabled:opacity-30"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="openVisitForm('${c.id}')" class="px-2 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">完成寫紀錄</button>
+                  <button onclick="toggleRouteCustomer('${c.id}')" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <a href="${gmapsNavUrl}" target="_blank" rel="noreferrer"
+            class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm">
+            <i data-lucide="navigation" class="w-4 h-4"></i> 一鍵開啟 Google Maps 多點路線導航
+          </a>
+        </section>
+      `;
+    }
+
+    // ---------- 7.4 成交案件與一案多車 ----------
+    function calcCaseProgress(sc) {
+      const stages = sc.stages || [];
+      const total = stages.length || 1;
+      const completed = stages.filter(s => s.status === 'completed').length;
+      const inProg = stages.find(s => s.status === 'in_progress');
+      const currentStageName = inProg ? inProg.name : completed === total ? '已完成交車' : stages[0]?.name || '未開始';
+      return { completed, total, percent: Math.round((completed / total) * 100), currentStageName };
+    }
+
+    function renderCasesView() {
+      const today = getTaipeiTodayStr();
+      const filtered = state.salesCases.filter(sc => {
+        const prog = calcCaseProgress(sc);
+        const isCompleted = prog.percent === 100;
+        const isDelayed = !isCompleted && sc.expectedDeliveryDate && sc.expectedDeliveryDate < today;
+        if (ui.caseFilter === 'IN_PROGRESS') return !isCompleted;
+        if (ui.caseFilter === 'COMPLETED') return isCompleted;
+        if (ui.caseFilter === 'DELAYED') return isDelayed;
+        return true;
+      });
+
+      return `
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-base text-slate-900">成交案件與多車輛管理</h2>
+              <p class="text-xs text-slate-500">一案多車皆獨立建立引擎編號與車牌，支援 12 階段進度追蹤</p>
+            </div>
+            <button onclick="openCaseForm()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 flex items-center gap-1">
+              <i data-lucide="plus" class="w-4 h-4"></i> 新增成交案件
+            </button>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+            ${[
+              ['ALL', `全部案件 (${state.salesCases.length})`],
+              ['IN_PROGRESS', '進行中'],
+              ['DELAYED', '交車延遲提醒'],
+              ['COMPLETED', '已完成交車']
+            ].map(([code, label]) => `
+              <button onclick="ui.caseFilter = '${code}'; renderApp();"
+                class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${ui.caseFilter === code ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}">
+                ${label}
+              </button>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="space-y-3">
+          ${filtered.map(sc => renderCaseCard(sc, false)).join('')}
+        </section>
+      `;
+    }
+
+    function renderCaseCard(sc, compact = false) {
+      const today = getTaipeiTodayStr();
+      const cust = state.customers.find(c => c.id === sc.customerId);
+      const caseVehicles = state.vehicles.filter(v => v.salesCaseId === sc.id);
+      const prog = calcCaseProgress(sc);
+      const isDelayed = prog.percent < 100 && sc.expectedDeliveryDate && sc.expectedDeliveryDate < today;
+      const isExpanded = compact || ui.expandedCaseId === sc.id;
+
+      return `
+        <div class="bg-white rounded-2xl p-4 shadow-xs border ${isDelayed ? 'border-rose-300' : 'border-slate-200/80'} space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(sc.caseNumber)}</span>
+                <span class="font-bold text-base text-slate-900">${escapeHtml(cust?.companyName || '未知客戶')}</span>
+                ${isDelayed ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">超過預計交車日</span>` : ''}
+              </div>
+              <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                <span>成交總額：<strong class="text-slate-800">NT$ ${Number(sc.dealAmount).toLocaleString()}</strong></span>
+                <span>車輛數量：<strong class="text-slate-800">${caseVehicles.length} 台</strong></span>
+                <span>預計交車：${sc.expectedDeliveryDate || '未定'}</span>
+              </div>
+            </div>
+            ${!compact ? `
+              <button onclick="ui.expandedCaseId = (ui.expandedCaseId === '${sc.id}' ? null : '${sc.id}'); renderApp();"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">
+                ${isExpanded ? '收合進度' : '展開進度與車輛'}
+              </button>
+            ` : ''}
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-600">目前作業進度：<strong class="text-indigo-700">${escapeHtml(prog.currentStageName)}</strong></span>
+              <span class="font-bold text-slate-900">${prog.completed}/${prog.total} 階段 (${prog.percent}%)</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-600 rounded-full transition-all" style="width: ${prog.percent}%"></div>
+            </div>
+          </div>
+
+          ${isExpanded ? `
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold text-slate-700">本案獨立車輛資料（共 ${caseVehicles.length} 台，絕不共用引擎/車牌）</h4>
+                <button onclick="openVehicleForm('${sc.customerId}', '${sc.id}')" class="text-xs text-blue-600 font-semibold hover:underline">+ 追加車輛</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${caseVehicles.map((v, i) => `
+                  <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                    <div class="flex justify-between font-bold text-slate-900">
+                      <span>#${i + 1} ${escapeHtml(v.model)}（${escapeHtml(v.color)}）</span>
+                      <span class="text-blue-700">${escapeHtml(v.licensePlate || '待領牌')}</span>
+                    </div>
+                    <div class="text-slate-500">引擎編號：<span class="font-mono text-slate-800">${escapeHtml(v.engineNumber)}</span></div>
+                    <div class="flex justify-between items-center pt-1">
+                      <span class="text-slate-400">交車日：${v.expectedDeliveryDate || '未定'}</span>
+                      <button onclick="openPolicyForm('${v.customerId}', '${v.id}')" class="text-amber-700 font-semibold hover:underline">投保/續保</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <h4 class="text-xs font-bold text-slate-700">作業流程進度管理（點擊各階段切換狀態並自動記錄完成時間）</h4>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                ${(sc.stages || []).map((st, idx) => {
+                  const styleMap = {
+                    completed: 'bg-emerald-50 border-emerald-300 text-emerald-800',
+                    in_progress: 'bg-blue-50 border-blue-400 text-blue-800 ring-1 ring-blue-300',
+                    paused: 'bg-amber-50 border-amber-300 text-amber-800',
+                    not_started: 'bg-slate-50 border-slate-200 text-slate-500'
+                  };
+                  const statusLabel = {
+                    completed: '✔ 已完成',
+                    in_progress: '● 進行中',
+                    paused: '❚❚ 暫停',
+                    not_started: '○ 未開始'
+                  }[st.status];
+                  return `
+                    <button onclick="cycleCaseStage('${sc.id}', ${idx})" class="p-2 rounded-xl border text-left transition ${styleMap[st.status]}">
+                      <div class="text-[11px] font-bold truncate">${idx + 1}. ${escapeHtml(st.name)}</div>
+                      <div class="text-[10px] mt-0.5 flex justify-between">
+                        <span>${statusLabel}</span>
+                        ${st.completedAt ? `<span class="opacity-75">${st.completedAt.slice(5, 10)}</span>` : ''}
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // ---------- 7.5 車輛保險與不覆蓋歷年續保 ----------
+    function renderInsuranceView() {
+      const enriched = state.insurancePolicies.map(p => ({ policy: p, status: getPolicyStatus(p) }));
+      const filtered = enriched.filter(({ status }) => {
+        if (ui.insuranceFilter === 'ACTIVE') return status.code === 'ACTIVE';
+        if (ui.insuranceFilter === 'SOON') return status.code === 'SOON';
+        if (ui.insuranceFilter === 'EXPIRED') return status.code === 'EXPIRED';
+        return true;
+      });
+
+      return `
+        <section class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-base text-slate-900">車輛保險與續保管理</h2>
+              <p class="text-xs text-slate-500">續保自動建立新年度保單並保留歷年保費紀錄，絕不覆蓋舊單</p>
+            </div>
+            <button onclick="openPolicyForm()" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 flex items-center gap-1">
+              <i data-lucide="plus" class="w-4 h-4"></i> 新增保單
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+              ${[
+                ['ALL', `全部保單 (${enriched.length})`],
+                ['EXPIRED', '已到期'],
+                ['SOON', '即將到期'],
+                ['ACTIVE', '有效中']
+              ].map(([code, label]) => `
+                <button onclick="ui.insuranceFilter = '${code}'; renderApp();"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${ui.insuranceFilter === code ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}">
+                  ${label}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-500">提前提醒：</span>
+              <select onchange="state.settings.insuranceReminderThreshold = Number(this.value); persistSettingsAndOptions(); renderApp();"
+                class="px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold">
+                ${[30, 14, 7, 3].map(d => `<option value="${d}" ${state.settings.insuranceReminderThreshold === d ? 'selected' : ''}>${d} 天</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="space-y-3">
+          ${filtered.map(({ policy }) => renderPolicyCard(policy)).join('')}
+        </section>
+      `;
+    }
+
+    function renderPolicyCard(policy) {
+      const status = getPolicyStatus(policy);
+      const cust = state.customers.find(c => c.id === policy.customerId);
+      const veh = state.vehicles.find(v => v.id === policy.vehicleId);
+      const prevPol = policy.previousPolicyId ? state.insurancePolicies.find(p => p.id === policy.previousPolicyId) : null;
+
+      return `
+        <div class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-2.5">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-md ${status.badgeClass}">${status.label}</span>
+                <span class="font-bold text-base text-slate-900">${escapeHtml(veh?.licensePlate || '未領牌')}</span>
+                <span class="text-xs text-slate-500">（${escapeHtml(veh?.model || '')}）</span>
+              </div>
+              <div class="text-xs text-slate-600 mt-1">
+                客戶：<strong>${escapeHtml(cust?.companyName || '')}</strong>・保單號碼：<span class="font-mono">${escapeHtml(policy.policyNumber)}</span>
+              </div>
+            </div>
+
+            <div class="text-right">
+              <div class="text-sm font-bold text-slate-900">NT$ ${Number(policy.premiumAmount).toLocaleString()}</div>
+              ${prevPol ? `
+                <div class="text-[11px] ${policy.premiumAmount <= prevPol.premiumAmount ? 'text-emerald-600' : 'text-amber-600'}">
+                  較去年 (${Number(prevPol.premiumAmount).toLocaleString()}) ${policy.premiumAmount <= prevPol.premiumAmount ? '省' : '增'} NT$ ${Math.abs(policy.premiumAmount - prevPol.premiumAmount).toLocaleString()}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl">
+            <div>產險公司：<strong>${escapeHtml(policy.insurer)}</strong></div>
+            <div>保險種類：<strong>${escapeHtml(policy.insuranceType)}</strong></div>
+            <div>保險期間：${policy.effectiveDate} ～ <strong>${policy.expiryDate}</strong></div>
+            <div class="flex items-center justify-between">
+              <span>自動續保意願追蹤：</span>
+              <button onclick="togglePolicyAutoRenew('${policy.id}')"
+                class="px-2 py-0.5 rounded-full text-[11px] font-bold ${policy.autoRenew ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                ${policy.autoRenew ? '已開啟意願' : '未開啟'}
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+            <span class="text-[11px] text-slate-400">註：自動續保僅代表業務追蹤意願，實際投保仍須經產險公司確認授權。</span>
+            <div class="flex items-center gap-2 ml-auto">
+              ${veh ? `<button onclick="openVehicleHistoryModal('${veh.id}')" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-50">歷年保費變化</button>` : ''}
+              ${status.code !== 'HISTORY' ? `<button onclick="renewPolicy('${policy.id}')" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">建立新年度續保</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. CRUD 表單處理與 Firebase Storage 附件上傳
+    // =========================================================================
+    function openCustomerForm(editId = null) {
+      const existing = editId ? state.customers.find(c => c.id === editId) : null;
+      const tiers = state.customOptions.customer_tier.filter(o => o.active || existing?.tier === o.label);
+      const tags = state.customOptions.customer_tag.filter(o => o.active);
+
+      document.getElementById('formModalTitle').textContent = existing ? '編輯客戶基本資料' : '新增客戶資料';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitCustomerForm(event, '${editId || ''}')" class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">客戶公司名稱 *</label>
+            <input id="f_companyName" required value="${escapeHtml(existing?.companyName || '')}" placeholder="例：大業通運股份有限公司" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">統一編號／身分證字號</label>
+              <input id="f_taxId" value="${escapeHtml(existing?.taxId || '')}" placeholder="8 碼統一編號" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">客戶分類</label>
+              <select id="f_tier" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${tiers.map(t => `<option value="${escapeHtml(t.label)}" ${existing?.tier === t.label ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">主要聯絡人姓名 *</label>
+              <input id="f_contactName" required value="${escapeHtml(existing?.contactName || '')}" placeholder="例：陳經理" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">聯絡電話 *</label>
+              <input id="f_phone" required value="${escapeHtml(existing?.phone || '')}" placeholder="例：03-361-8899" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">公司地址 *</label>
+            <input id="f_address" required value="${escapeHtml(existing?.address || '')}" placeholder="完整地址（支援 Google Maps 定位）" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">客戶標籤（可複選）</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${tags.map(t => {
+                const checked = (existing?.tags || []).includes(t.label);
+                return `
+                  <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs cursor-pointer">
+                    <input type="checkbox" name="f_tags" value="${escapeHtml(t.label)}" ${checked ? 'checked' : ''} />
+                    <span>${escapeHtml(t.label)}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">客戶備註</label>
+            <textarea id="f_notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300">${escapeHtml(existing?.notes || '')}</textarea>
+          </div>
+          <div id="f_dupWarning" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">儲存客戶資料</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+    }
+
+    async function submitCustomerForm(e, editId) {
+      e.preventDefault();
+      const companyName = document.getElementById('f_companyName').value.trim();
+      const taxId = document.getElementById('f_taxId').value.trim();
+      const tier = document.getElementById('f_tier').value;
+      const contactName = document.getElementById('f_contactName').value.trim();
+      const phone = document.getElementById('f_phone').value.trim();
+      const address = document.getElementById('f_address').value.trim();
+      const notes = document.getElementById('f_notes').value.trim();
+      const selectedTags = [...document.querySelectorAll('input[name="f_tags"]:checked')].map(el => el.value);
+
+      const duplicate = state.customers.find(c =>
+        c.id !== editId && !c.isDeleted && (c.companyName === companyName || (taxId && c.taxId === taxId))
+      );
+      if (duplicate) {
+        const warn = document.getElementById('f_dupWarning');
+        warn.textContent = `重複客戶警示：系統中已存在「${duplicate.companyName}」（統編：${duplicate.taxId}），請勿重複建檔。`;
+        warn.classList.remove('hidden');
+        return;
+      }
+
+      const today = getTaipeiTodayStr();
+      const nowStr = getTaipeiNowStr();
+
+      if (editId) {
+        const target = state.customers.find(c => c.id === editId);
+        if (target) {
+          Object.assign(target, { companyName, taxId, tier, contactName, phone, address, tags: selectedTags, notes });
+          await persistDocument('customers', target);
+        }
+        showToast('已更新客戶資料');
+      } else {
+        const newId = 'cust_' + Date.now();
+        const regionMatch = address.match(/^(.{2,3}[市縣].{2,3}[區鄉鎮市])/);
+        const newCustomer = {
+          id: newId,
+          companyName,
+          taxId,
+          contactName,
+          phone,
+          address,
+          region: regionMatch ? regionMatch[1] : '桃園市',
+          lat: Number((24.94 + Math.random() * 0.13).toFixed(4)),
+          lng: Number((121.20 + Math.random() * 0.16).toFixed(4)),
+          tier,
+          tags: selectedTags,
+          notes,
+          lastContactAt: nowStr,
+          nextFollowUpDate: today,
+          nextFollowUpNote: '新建立客戶首次追蹤',
+          isDeleted: false,
+          createdAt: today
+        };
+        const newContact = {
+          id: 'con_' + Date.now(),
+          customerId: newId,
+          name: contactName,
+          title: '主要聯絡人',
+          phone,
+          mobile: '',
+          isPrimary: true
+        };
+        if (!cloud.isCloudMode) {
+          state.customers.unshift(newCustomer);
+          state.contacts.push(newContact);
+        }
+        await persistDocument('customers', newCustomer);
+        await persistDocument('contacts', newContact);
+        ui.selectedCustomerId = newId;
+        ui.mainTab = 'customers';
+        showToast('已建立新客戶檔案');
+      }
+      closeModal('formModal');
+      renderApp();
+    }
+
+    function openAddContactForm(customerId) {
+      document.getElementById('formModalTitle').textContent = '新增客戶聯絡人';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitAddContact(event, '${customerId}')" class="space-y-3 text-sm">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">姓名 *</label><input id="fc_name" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">職稱</label><input id="fc_title" placeholder="例：車隊隊長" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話 *</label><input id="fc_phone" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">行動電話</label><input id="fc_mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">新增聯絡人</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+    }
+
+    async function submitAddContact(e, customerId) {
+      e.preventDefault();
+      const contact = {
+        id: 'con_' + Date.now(),
+        customerId,
+        name: document.getElementById('fc_name').value.trim(),
+        title: document.getElementById('fc_title').value.trim(),
+        phone: document.getElementById('fc_phone').value.trim(),
+        mobile: document.getElementById('fc_mobile').value.trim(),
+        isPrimary: false
+      };
+      if (!cloud.isCloudMode) state.contacts.push(contact);
+      await persistDocument('contacts', contact);
+      closeModal('formModal');
+      renderApp();
+      showToast('已新增聯絡人');
+    }
+
+    function softDeleteCustomer(customerId) {
+      openConfirm(
+        '軟刪除保護機制確認',
+        '此操作將把客戶移入「已封存軟刪除」清單，所有歷史成交案件、拜訪歷程、車輛與保險紀錄皆會完整保留不刪除。確定繼續？',
+        async () => {
+          const target = state.customers.find(c => c.id === customerId);
+          if (target) {
+            target.isDeleted = true;
+            await persistDocument('customers', target);
+          }
+          ui.selectedCustomerId = null;
+          renderApp();
+          showToast('客戶已軟刪除封存，歷史關聯資料完整保留');
+        }
+      );
+    }
+
+    async function restoreCustomer(customerId) {
+      const target = state.customers.find(c => c.id === customerId);
+      if (target) {
+        target.isDeleted = false;
+        await persistDocument('customers', target);
+      }
+      renderApp();
+      showToast('已還原客戶檔案');
+    }
+
+    function openVisitForm(presetCustomerId = '') {
+      const activeCustomers = state.customers.filter(c => !c.isDeleted);
+      const reasons = state.customOptions.visit_reason.filter(o => o.active);
+      const outcomes = state.customOptions.visit_outcome.filter(o => o.active);
+      const nowStr = getTaipeiNowStr();
+      const today = getTaipeiTodayStr();
+
+      document.getElementById('formModalTitle').textContent = '新增客戶拜訪紀錄';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitVisitForm(event)" class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪客戶 *</label>
+            <select id="fv_customerId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              ${activeCustomers.map(c => `<option value="${c.id}" ${c.id === presetCustomerId ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪時間 *</label>
+              <input id="fv_visitedAt" required value="${nowStr}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪原因 *</label>
+              <select id="fv_reason" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${reasons.map(r => `<option value="${escapeHtml(r.label)}">${escapeHtml(r.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪結果 *</label>
+              <select id="fv_outcome" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${outcomes.map(o => `<option value="${escapeHtml(o.label)}">${escapeHtml(o.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪內容摘要 *</label>
+            <textarea id="fv_content" required rows="3" placeholder="記錄客戶車型需求、報價條件、競品比較或交車細節..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">下次預計聯絡日期</label>
+              <input id="fv_nextDate" type="date" value="${today}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">下次追蹤事項</label>
+              <input id="fv_nextAction" placeholder="例：提供正式報價單" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">儲存並更新最後接觸時間</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+    }
+
+    async function submitVisitForm(e) {
+      e.preventDefault();
+      const customerId = document.getElementById('fv_customerId').value;
+      const visitedAt = document.getElementById('fv_visitedAt').value.trim();
+      const reason = document.getElementById('fv_reason').value;
+      const outcome = document.getElementById('fv_outcome').value;
+      const content = document.getElementById('fv_content').value.trim();
+      const nextFollowUpDate = document.getElementById('fv_nextDate').value;
+      const nextAction = document.getElementById('fv_nextAction').value.trim();
+
+      const visitObj = {
+        id: 'vis_' + Date.now(),
+        customerId,
+        visitedAt,
+        reason,
+        outcome,
+        content,
+        nextFollowUpDate,
+        nextAction,
+        updatedAt: visitedAt
+      };
+
+      if (!cloud.isCloudMode) state.visits.unshift(visitObj);
+      await persistDocument('visits', visitObj);
+
+      const cust = state.customers.find(c => c.id === customerId);
+      if (cust) {
+        cust.lastContactAt = visitedAt;
+        if (nextFollowUpDate) {
+          cust.nextFollowUpDate = nextFollowUpDate;
+          cust.nextFollowUpNote = nextAction;
+        }
+        await persistDocument('customers', cust);
+      }
+
+      closeModal('formModal');
+      renderApp();
+      showToast('已儲存拜訪紀錄，並同步更新客戶最後接觸時間');
+    }
+
+    function openCaseForm(presetCustomerId = '') {
+      const activeCustomers = state.customers.filter(c => !c.isDeleted);
+      const today = getTaipeiTodayStr();
+      const autoCaseNo = `SC-${today.replace(/-/g, '')}-${String(state.salesCases.length + 1).padStart(3, '0')}`;
+
+      window._caseVehicleRowCount = 0;
+      document.getElementById('formModalTitle').textContent = '新增成交案件（支援一案多車獨立建檔）';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitCaseForm(event)" class="space-y-3 text-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">案件編號（自動產生）</label>
+              <input id="fsc_caseNo" readonly value="${autoCaseNo}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 font-mono font-bold" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">所屬客戶 *</label>
+              <select id="fsc_customerId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${activeCustomers.map(c => `<option value="${c.id}" ${c.id === presetCustomerId ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">成交總金額 (NT$) *</label>
+              <input id="fsc_amount" type="number" required value="3800000" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">預計交車日期 *</label>
+              <input id="fsc_delivery" type="date" required value="${addDaysToDateStr(today, 14)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+
+          <div class="border-t border-slate-200 pt-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">本案包含車輛（每台車獨立填寫引擎編號與車牌）</span>
+              <button type="button" onclick="appendCaseVehicleRow()" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold">+ 增加一台車</button>
+            </div>
+            <div id="caseVehicleRows" class="space-y-2.5"></div>
+          </div>
+
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">案件備註</label>
+            <input id="fsc_notes" placeholder="車體廠規格、貸款/租賃條件等..." class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold">建立案件與獨立車籍</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+      appendCaseVehicleRow();
+    }
+
+    function appendCaseVehicleRow() {
+      const container = document.getElementById('caseVehicleRows');
+      if (!container) return;
+      window._caseVehicleRowCount = (window._caseVehicleRowCount || 0) + 1;
+      const idx = window._caseVehicleRowCount;
+      const models = state.customOptions.vehicle_model.filter(o => o.active);
+      const colors = state.customOptions.vehicle_color.filter(o => o.active);
+
+      const div = document.createElement('div');
+      div.className = 'case-veh-row p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2';
+      div.innerHTML = `
+        <div class="flex items-center justify-between text-xs font-bold text-slate-700">
+          <span>車輛 #${idx} 獨立車籍</span>
+          ${idx > 1 ? `<button type="button" onclick="this.closest('.case-veh-row').remove()" class="text-rose-600 hover:underline">移除此車</button>` : ''}
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <select class="cv-model px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+            ${models.map(m => `<option value="${escapeHtml(m.label)}">${escapeHtml(m.label)}</option>`).join('')}
+          </select>
+          <select class="cv-color px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+            ${colors.map(c => `<option value="${escapeHtml(c.label)}">${escapeHtml(c.label)}</option>`).join('')}
+          </select>
+          <input required placeholder="獨立引擎編號 *" class="cv-engine px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+          <input placeholder="車牌號碼（未領牌可留空）" class="cv-plate px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+        </div>
+      `;
+      container.appendChild(div);
+    }
+
+    async function submitCaseForm(e) {
+      e.preventDefault();
+      const caseNumber = document.getElementById('fsc_caseNo').value;
+      const customerId = document.getElementById('fsc_customerId').value;
+      const dealAmount = Number(document.getElementById('fsc_amount').value || 0);
+      const expectedDeliveryDate = document.getElementById('fsc_delivery').value;
+      const notes = document.getElementById('fsc_notes').value.trim();
+
+      const rows = [...document.querySelectorAll('.case-veh-row')];
+      if (rows.length === 0) { showToast('請至少建立一台車輛資料', 'error'); return; }
+
+      const newCaseId = 'case_' + Date.now();
+      const stageList = state.customOptions.case_stage.filter(s => s.active).map((s, idx) => ({
+        name: s.label,
+        status: idx === 0 ? 'in_progress' : 'not_started',
+        completedAt: ''
+      }));
+
+      const caseObj = {
+        id: newCaseId,
+        caseNumber,
+        customerId,
+        dealAmount,
+        expectedDeliveryDate,
+        actualDeliveryDate: '',
+        notes,
+        createdAt: getTaipeiTodayStr(),
+        stages: stageList
+      };
+
+      if (!cloud.isCloudMode) state.salesCases.unshift(caseObj);
+      await persistDocument('sales_cases', caseObj);
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const vehObj = {
+          id: `veh_${Date.now()}_${i}`,
+          customerId,
+          salesCaseId: newCaseId,
+          model: row.querySelector('.cv-model').value,
+          color: row.querySelector('.cv-color').value,
+          engineNumber: row.querySelector('.cv-engine').value.trim(),
+          licensePlate: row.querySelector('.cv-plate').value.trim() || `待領牌-${i + 1}`,
+          expectedDeliveryDate,
+          actualDeliveryDate: '',
+          status: '排程作業中'
+        };
+        if (!cloud.isCloudMode) state.vehicles.unshift(vehObj);
+        await persistDocument('vehicles', vehObj);
+      }
+
+      closeModal('formModal');
+      ui.mainTab = 'cases';
+      ui.expandedCaseId = newCaseId;
+      renderApp();
+      showToast(`已建立成交案件 ${caseNumber}（含 ${rows.length} 台獨立車籍）`);
+    }
+
+    async function cycleCaseStage(caseId, stageIdx) {
+      const sc = state.salesCases.find(item => item.id === caseId);
+      if (!sc || !sc.stages[stageIdx]) return;
+      const order = ['not_started', 'in_progress', 'completed', 'paused'];
+      const cur = sc.stages[stageIdx].status;
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      sc.stages[stageIdx].status = next;
+      sc.stages[stageIdx].completedAt = next === 'completed' ? getTaipeiNowStr() : '';
+      await persistDocument('sales_cases', sc);
+      renderApp();
+    }
+
+    function openVehicleForm(presetCustomerId = '', presetCaseId = '') {
+      const activeCustomers = state.customers.filter(c => !c.isDeleted);
+      const models = state.customOptions.vehicle_model.filter(o => o.active);
+      const colors = state.customOptions.vehicle_color.filter(o => o.active);
+
+      document.getElementById('formModalTitle').textContent = '新增車輛車籍資料';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitVehicleForm(event)" class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">所屬客戶 *</label>
+            <select id="fv_cust" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              ${activeCustomers.map(c => `<option value="${c.id}" ${c.id === presetCustomerId ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">車型 *</label>
+              <select id="fv_model" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${models.map(m => `<option value="${escapeHtml(m.label)}">${escapeHtml(m.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">車身顏色 *</label>
+              <select id="fv_color" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${colors.map(c => `<option value="${escapeHtml(c.label)}">${escapeHtml(c.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">引擎編號 *</label>
+              <input id="fv_engine" required placeholder="獨立引擎編號" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">車牌號碼</label>
+              <input id="fv_plate" placeholder="例：KLA-8899" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">預計交車日期</label>
+            <input id="fv_deliv" type="date" value="${getTaipeiTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold">儲存車輛資料</button>
+          </div>
+        </form>
+      `;
+      window._presetCaseIdForVehicle = presetCaseId;
+      openModal('formModal');
+    }
+
+    async function submitVehicleForm(e) {
+      e.preventDefault();
+      const vehObj = {
+        id: 'veh_' + Date.now(),
+        customerId: document.getElementById('fv_cust').value,
+        salesCaseId: window._presetCaseIdForVehicle || '',
+        model: document.getElementById('fv_model').value,
+        color: document.getElementById('fv_color').value,
+        engineNumber: document.getElementById('fv_engine').value.trim(),
+        licensePlate: document.getElementById('fv_plate').value.trim() || '尚未領牌',
+        expectedDeliveryDate: document.getElementById('fv_deliv').value,
+        actualDeliveryDate: '',
+        status: '建檔管理中'
+      };
+      if (!cloud.isCloudMode) state.vehicles.unshift(vehObj);
+      await persistDocument('vehicles', vehObj);
+      closeModal('formModal');
+      renderApp();
+      showToast('已新增獨立車輛資料');
+    }
+
+    function openPolicyForm(presetCustomerId = '', presetVehicleId = '') {
+      const activeCustomers = state.customers.filter(c => !c.isDeleted);
+      const insurers = state.customOptions.insurer.filter(o => o.active);
+      const types = state.customOptions.insurance_type.filter(o => o.active);
+      const today = getTaipeiTodayStr();
+
+      document.getElementById('formModalTitle').textContent = '新增車輛保險紀錄';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitPolicyForm(event)" class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">投保車輛（關聯客戶與獨立車籍） *</label>
+            <select id="fp_vehicleId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              ${state.vehicles.map(v => {
+                const cust = activeCustomers.find(c => c.id === v.customerId);
+                return `<option value="${v.id}" ${v.id === presetVehicleId ? 'selected' : ''}>${escapeHtml(v.licensePlate)} - ${escapeHtml(v.model)}（${escapeHtml(cust?.companyName || '')}）</option>`;
+              }).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">產險公司 *</label>
+              <select id="fp_insurer" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${insurers.map(i => `<option value="${escapeHtml(i.label)}">${escapeHtml(i.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">保險種類 *</label>
+              <select id="fp_type" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${types.map(t => `<option value="${escapeHtml(t.label)}">${escapeHtml(t.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">保單號碼 *</label>
+              <input id="fp_policyNo" required placeholder="例：1501-26CT99123" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">保費金額 (NT$) *</label>
+              <input id="fp_premium" type="number" required value="55000" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">保險生效日期 *</label>
+              <input id="fp_start" type="date" required value="${today}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">保險到期日期 *</label>
+              <input id="fp_end" type="date" required value="${addDaysToDateStr(today, 365)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-700 pt-1">
+            <input id="fp_autoRenew" type="checkbox" checked />
+            <span>開啟自動續保意願追蹤（實際投保仍須經產險公司確認授權）</span>
+          </label>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 text-white font-semibold">儲存保單紀錄</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+    }
+
+    async function submitPolicyForm(e) {
+      e.preventDefault();
+      const vehicleId = document.getElementById('fp_vehicleId').value;
+      const veh = state.vehicles.find(v => v.id === vehicleId);
+      const polObj = {
+        id: 'pol_' + Date.now(),
+        customerId: veh ? veh.customerId : '',
+        vehicleId,
+        previousPolicyId: '',
+        insurer: document.getElementById('fp_insurer').value,
+        insuranceType: document.getElementById('fp_type').value,
+        policyNumber: document.getElementById('fp_policyNo').value.trim(),
+        premiumAmount: Number(document.getElementById('fp_premium').value || 0),
+        effectiveDate: document.getElementById('fp_start').value,
+        expiryDate: document.getElementById('fp_end').value,
+        autoRenew: document.getElementById('fp_autoRenew').checked,
+        reminderDays: state.settings.insuranceReminderThreshold
+      };
+      if (!cloud.isCloudMode) state.insurancePolicies.unshift(polObj);
+      await persistDocument('insurance_policies', polObj);
+      closeModal('formModal');
+      renderApp();
+      showToast('已建立獨立車輛保單紀錄');
+    }
+
+    function renewPolicy(oldPolicyId) {
+      const oldPol = state.insurancePolicies.find(p => p.id === oldPolicyId);
+      if (!oldPol) return;
+      const insurers = state.customOptions.insurer.filter(o => o.active || o.label === oldPol.insurer);
+      const types = state.customOptions.insurance_type.filter(o => o.active || o.label === oldPol.insuranceType);
+      const today = getTaipeiTodayStr();
+      const nextStart = oldPol.expiryDate < today ? today : oldPol.expiryDate;
+      const nextEnd = addDaysToDateStr(nextStart, 365);
+
+      document.getElementById('formModalTitle').textContent = '建立新年度續保保單（保留舊保單不覆蓋）';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitRenewPolicy(event, '${oldPol.id}')" class="space-y-3 text-sm">
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800">
+            續保原則：系統將建立一筆全新保單並關聯上一年度保單（${escapeHtml(oldPol.policyNumber)}），歷史保費紀錄完整保留不覆蓋。
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">新年度產險公司</label>
+              <select id="fr_insurer" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${insurers.map(i => `<option value="${escapeHtml(i.label)}" ${i.label === oldPol.insurer ? 'selected' : ''}>${escapeHtml(i.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">新年度保險種類</label>
+              <select id="fr_type" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                ${types.map(t => `<option value="${escapeHtml(t.label)}" ${t.label === oldPol.insuranceType ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">新保單號碼 *</label>
+              <input id="fr_policyNo" required value="${escapeHtml(oldPol.policyNumber)}-R" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">新年度保費 (NT$) *</label>
+              <input id="fr_premium" type="number" required value="${Math.round(oldPol.premiumAmount * 0.96)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">新保單生效日</label><input id="fr_start" type="date" required value="${nextStart}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">新保單到期日</label><input id="fr_end" type="date" required value="${nextEnd}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">確認建立續保保單</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+    }
+
+    async function submitRenewPolicy(e, oldPolicyId) {
+      e.preventDefault();
+      const oldPol = state.insurancePolicies.find(p => p.id === oldPolicyId);
+      if (!oldPol) return;
+      const renewedObj = {
+        id: 'pol_' + Date.now(),
+        customerId: oldPol.customerId,
+        vehicleId: oldPol.vehicleId,
+        previousPolicyId: oldPol.id,
+        insurer: document.getElementById('fr_insurer').value,
+        insuranceType: document.getElementById('fr_type').value,
+        policyNumber: document.getElementById('fr_policyNo').value.trim(),
+        premiumAmount: Number(document.getElementById('fr_premium').value || 0),
+        effectiveDate: document.getElementById('fr_start').value,
+        expiryDate: document.getElementById('fr_end').value,
+        autoRenew: true,
+        reminderDays: state.settings.insuranceReminderThreshold
+      };
+      if (!cloud.isCloudMode) state.insurancePolicies.unshift(renewedObj);
+      await persistDocument('insurance_policies', renewedObj);
+      closeModal('formModal');
+      renderApp();
+      showToast('已建立新年度保單，上一年度保單完整保留！');
+    }
+
+    async function togglePolicyAutoRenew(policyId) {
+      const pol = state.insurancePolicies.find(p => p.id === policyId);
+      if (!pol) return;
+      pol.autoRenew = !pol.autoRenew;
+      await persistDocument('insurance_policies', pol);
+      renderApp();
+      showToast(`已${pol.autoRenew ? '開啟' : '關閉'}自動續保意願追蹤`);
+    }
+
+    function openVehicleHistoryModal(vehicleId) {
+      const veh = state.vehicles.find(v => v.id === vehicleId);
+      const history = state.insurancePolicies
+        .filter(p => p.vehicleId === vehicleId)
+        .sort((a, b) => (b.effectiveDate || '').localeCompare(a.effectiveDate || ''));
+
+      document.getElementById('formModalTitle').textContent = `歷年保單與保費變化：${veh?.licensePlate || ''}`;
+      document.getElementById('formModalBody').innerHTML = `
+        <div class="space-y-2.5 text-xs">
+          <p class="text-slate-500">同一車輛所有年度保單皆獨立留存，便於追蹤產險公司轉換與保費增減：</p>
+          ${history.map(p => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+              <div>
+                <div class="font-bold text-sm text-slate-900">${p.effectiveDate} ～ ${p.expiryDate}</div>
+                <div class="text-slate-600 mt-0.5">${escapeHtml(p.insurer)}・${escapeHtml(p.insuranceType)}・保單：${escapeHtml(p.policyNumber)}</div>
+              </div>
+              <div class="text-sm font-bold text-blue-700">NT$ ${Number(p.premiumAmount).toLocaleString()}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      openModal('formModal');
+    }
+
+    // Firebase Storage 真實檔案上傳（展示模式則記錄檔案索引）
+    async function handleAttachmentUpload(e, customerId) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const sizeKb = file.size > 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+
+      let downloadUrl = '';
+      if (cloud.isCloudMode && cloud.storage && cloud.user) {
+        try {
+          showToast('正在上傳至 Firebase Storage...');
+          const path = `users/${cloud.user.uid}/customers/${customerId}/${Date.now()}_${file.name}`;
+          const snap = await cloud.storage.ref(path).put(file);
+          downloadUrl = await snap.ref.getDownloadURL();
+        } catch (err) {
+          showToast(`Storage 上傳失敗：${err.message}`, 'error');
+          return;
+        }
+      }
+
+      const attObj = {
+        id: 'att_' + Date.now(),
+        customerId,
+        refType: '客戶文件',
+        refLabel: '附件上傳',
+        fileName: file.name,
+        fileSize: sizeKb,
+        downloadUrl,
+        uploadedAt: getTaipeiTodayStr()
+      };
+      if (!cloud.isCloudMode) state.attachments.unshift(attObj);
+      await persistDocument('attachments', attObj);
+      renderApp();
+      showToast(`已上傳附件：${file.name}`);
+    }
+
+    // 路線規劃控制
+    function toggleRouteCustomer(customerId) {
+      const idx = ui.routeCustomerIds.indexOf(customerId);
+      if (idx >= 0) ui.routeCustomerIds.splice(idx, 1);
+      else ui.routeCustomerIds.push(customerId);
+      renderApp();
+    }
+
+    function moveRouteCustomer(idx, delta) {
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= ui.routeCustomerIds.length) return;
+      const arr = ui.routeCustomerIds;
+      [arr[idx], arr[targetIdx]] = [arr[targetIdx], arr[idx]];
+      renderApp();
+    }
+
+    function autoSortRouteByDistance() {
+      const baseLat = 24.948, baseLng = 121.298;
+      const remaining = [...ui.routeCustomerIds];
+      const sorted = [];
+      let curLat = baseLat, curLng = baseLng;
+      while (remaining.length > 0) {
+        let bestIdx = 0, bestDist = Infinity;
+        remaining.forEach((id, idx) => {
+          const c = state.customers.find(item => item.id === id);
+          if (!c) return;
+          const d = Math.hypot((c.lat || baseLat) - curLat, (c.lng || baseLng) - curLng);
+          if (d < bestDist) { bestDist = d; bestIdx = idx; }
+        });
+        const [pickedId] = remaining.splice(bestIdx, 1);
+        sorted.push(pickedId);
+        const pickedCust = state.customers.find(item => item.id === pickedId);
+        if (pickedCust) { curLat = pickedCust.lat; curLng = pickedCust.lng; }
+      }
+      ui.routeCustomerIds = sorted;
+      renderApp();
+      showToast('已依地理距離自動排列最佳拜訪順序');
+    }
+
+    // =========================================================================
+    // 9. Firebase 連線設定精靈、通知中心、自訂選單、Excel 匯入匯出、安全備份
+    // =========================================================================
+    function renderFirebaseModal() {
+      const savedRaw = localStorage.getItem(FB_CONFIG_KEY) || '';
+      const body = document.getElementById('firebaseModalBody');
+
+      if (cloud.isCloudMode && cloud.user) {
+        body.innerHTML = `
+          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2 text-xs">
+            <div class="font-bold text-sm text-emerald-900 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              已連線至 Firebase 雲端正式環境
+            </div>
+            <div class="text-emerald-800">登入帳號：<strong>${escapeHtml(cloud.user.email)}</strong></div>
+            <div class="text-emerald-700 font-mono">UID：${escapeHtml(cloud.user.uid)}</div>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button onclick="migrateDemoDataToCloud()" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold">
+              將示範資料匯入目前雲端帳號（初次測試用）
+            </button>
+            <button onclick="firebaseLogout()" class="px-3.5 py-2 rounded-xl border border-rose-300 text-rose-700 font-semibold">
+              登出並切回本地展示模式
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      body.innerHTML = `
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          目前處於<strong>本地展示模式</strong>（資料儲存在瀏覽器本機）。貼上您的 Firebase Web App Config 並登入帳號，即可啟用多裝置即時雲端同步與 Storage 檔案上傳。
+        </div>
+
+        <form onsubmit="saveAndConnectFirebaseConfig(event)" class="space-y-2.5 text-xs">
+          <label class="font-bold text-slate-800 block">步驟 1：貼上 Firebase Config JSON（apiKey, authDomain, projectId, storageBucket...）</label>
+          <textarea id="fbConfigTextarea" rows="5" placeholder='{"apiKey":"AIza...","authDomain":"your-app.firebaseapp.com","projectId":"your-app","storageBucket":"your-app.appspot.com","messagingSenderId":"123456","appId":"1:123456:web:abc"}'
+            class="w-full p-2.5 rounded-xl border border-slate-300 font-mono text-[11px]">${escapeHtml(savedRaw)}</textarea>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold">儲存並初始化 Firebase</button>
+        </form>
+
+        ${cloud.auth ? `
+          <form onsubmit="firebaseEmailLogin(event)" class="border-t border-slate-200 pt-3 space-y-2.5 text-xs">
+            <label class="font-bold text-slate-800 block">步驟 2：業務人員帳號登入（Email / 密碼）</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="fbLoginEmail" type="email" required placeholder="業務 Email" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <input id="fbLoginPass" type="password" required placeholder="密碼（至少 6 碼）" class="px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">登入雲端帳號</button>
+              <button type="button" onclick="firebaseRegisterUser()" class="px-4 py-2 rounded-xl border border-blue-600 text-blue-600 font-semibold">首次註冊新帳號</button>
+            </div>
+          </form>
+        ` : ''}
+      `;
+    }
+
+    function saveAndConnectFirebaseConfig(e) {
+      e.preventDefault();
+      try {
+        const raw = document.getElementById('fbConfigTextarea').value.trim();
+        const cfg = JSON.parse(raw);
+        if (!cfg.apiKey || !cfg.projectId) throw new Error('缺少 apiKey 或 projectId');
+        localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
+        connectFirebaseApp(cfg, false);
+        renderFirebaseModal();
+        showToast('Firebase 設定已儲存，請接著登入業務帳號');
+      } catch (err) {
+        showToast(`JSON 格式錯誤：${err.message}`, 'error');
+      }
+    }
+
+    async function firebaseEmailLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('fbLoginEmail').value.trim();
+      const pass = document.getElementById('fbLoginPass').value;
+      try {
+        await cloud.auth.signInWithEmailAndPassword(email, pass);
+        closeModal('firebaseModal');
+      } catch (err) {
+        showToast(`登入失敗：${err.message}`, 'error');
+      }
+    }
+
+    async function firebaseRegisterUser() {
+      const email = document.getElementById('fbLoginEmail')?.value.trim();
+      const pass = document.getElementById('fbLoginPass')?.value;
+      if (!email || !pass) { showToast('請先輸入 Email 與密碼（至少 6 碼）', 'error'); return; }
+      try {
+        await cloud.auth.createUserWithEmailAndPassword(email, pass);
+        closeModal('firebaseModal');
+        showToast('已建立新業務帳號並登入雲端');
+      } catch (err) {
+        showToast(`註冊失敗：${err.message}`, 'error');
+      }
+    }
+
+    async function firebaseLogout() {
+      if (cloud.auth) await cloud.auth.signOut();
+      showToast('已登出並切換回本地展示模式');
+    }
+
+    async function migrateDemoDataToCloud() {
+      if (!cloud.isCloudMode || !cloud.db || !cloud.user) return;
+      const demo = buildDemoDataset();
+      showToast('正在寫入示範資料至 Firestore...');
+      for (const c of demo.customers) await persistDocument('customers', c);
+      for (const ct of demo.contacts) await persistDocument('contacts', ct);
+      for (const v of demo.visits) await persistDocument('visits', v);
+      for (const sc of demo.salesCases) await persistDocument('sales_cases', sc);
+      for (const veh of demo.vehicles) await persistDocument('vehicles', veh);
+      for (const pol of demo.insurancePolicies) await persistDocument('insurance_policies', pol);
+      showToast('已將示範資料匯入您的 Firebase 雲端帳號！');
+    }
+
+    // 通知中心渲染
+    function renderNotifModal() {
+      const body = document.getElementById('notifModalBody');
+      if (state.notifications.length === 0) {
+        body.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">目前無待處理通知</p>`;
+        return;
+      }
+      body.innerHTML = state.notifications.map(n => `
+        <div onclick="handleNotificationClick('${n.id}')"
+          class="cursor-pointer p-3 rounded-xl border transition ${n.isRead ? 'bg-white border-slate-200 opacity-75' : 'bg-blue-50/70 border-blue-200'}">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-900">${escapeHtml(n.title)}</span>
+            <span class="text-slate-400">${escapeHtml(n.createdAt)}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1">${escapeHtml(n.desc)}</p>
+        </div>
+      `).join('');
+    }
+
+    function handleNotificationClick(notifId) {
+      const n = state.notifications.find(item => item.id === notifId);
+      if (!n) return;
+      n.isRead = true;
+      closeModal('notifModal');
+      if (n.targetTab === 'customers') switchMainTab('customers', { customerId: n.targetId });
+      else switchMainTab(n.targetTab);
+    }
+
+    function markAllNotificationsRead() {
+      state.notifications.forEach(n => (n.isRead = true));
+      renderNotifModal();
+      renderApp();
+      showToast('已將全部通知標記為已讀');
+    }
+
+    // 9 大自訂選單管理
+    function renderOptionsModal() {
+      const categories = [
+        ['visit_reason', '拜訪原因'],
+        ['visit_outcome', '拜訪結果'],
+        ['customer_tier', '客戶分類'],
+        ['customer_tag', '客戶標籤'],
+        ['vehicle_model', '成交車型'],
+        ['vehicle_color', '車輛顏色'],
+        ['case_stage', '成交作業進度'],
+        ['insurer', '產險公司'],
+        ['insurance_type', '保險種類']
+      ];
+      const items = state.customOptions[ui.activeOptionCategory] || [];
+
+      document.getElementById('optionsModalBody').innerHTML = `
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          ${categories.map(([key, label]) => `
+            <button onclick="ui.activeOptionCategory = '${key}'; renderOptionsModal();"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${ui.activeOptionCategory === key ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}">
+              ${label}
+            </button>
+          `).join('')}
+        </div>
+
+        <form onsubmit="addCustomOption(event)" class="flex gap-2">
+          <input id="newOptionInput" required placeholder="輸入新選項名稱..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">新增選項</button>
+        </form>
+
+        <div class="space-y-2">
+          ${items.map((opt, idx) => `
+            <div class="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-sm ${opt.active ? 'bg-white' : 'bg-slate-50 opacity-65'}">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <span class="text-xs text-slate-400 w-5">${idx + 1}.</span>
+                <input value="${escapeHtml(opt.label)}" onchange="renameCustomOption('${opt.id}', this.value)"
+                  class="font-medium text-slate-800 bg-transparent border-b border-transparent focus:border-blue-500 focus:outline-none w-full" />
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="moveCustomOption(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded border border-slate-200 disabled:opacity-30">↑</button>
+                <button onclick="moveCustomOption(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} class="p-1.5 rounded border border-slate-200 disabled:opacity-30">↓</button>
+                <button onclick="toggleCustomOption('${opt.id}')"
+                  class="px-2.5 py-1 rounded-lg text-xs font-semibold ${opt.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+                  ${opt.active ? '啟用中' : '已停用'}
+                </button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    async function addCustomOption(e) {
+      e.preventDefault();
+      const val = document.getElementById('newOptionInput').value.trim();
+      if (!val) return;
+      state.customOptions[ui.activeOptionCategory].push({ id: 'opt_' + Date.now(), label: val, active: true });
+      await persistSettingsAndOptions();
+      renderOptionsModal();
+      showToast(`已新增選項「${val}」`);
+    }
+
+    async function renameCustomOption(optId, newLabel) {
+      const trimmed = newLabel.trim();
+      if (!trimmed) return;
+      const item = state.customOptions[ui.activeOptionCategory].find(o => o.id === optId);
+      if (item) item.label = trimmed;
+      await persistSettingsAndOptions();
+      showToast('已更新選項名稱');
+    }
+
+    async function toggleCustomOption(optId) {
+      const item = state.customOptions[ui.activeOptionCategory].find(o => o.id === optId);
+      if (item) item.active = !item.active;
+      await persistSettingsAndOptions();
+      renderOptionsModal();
+    }
+
+    async function moveCustomOption(idx, delta) {
+      const arr = state.customOptions[ui.activeOptionCategory];
+      const target = idx + delta;
+      if (target < 0 || target >= arr.length) return;
+      [arr[idx], arr[target]] = [arr[target], arr[idx]];
+      await persistSettingsAndOptions();
+      renderOptionsModal();
+    }
+
+    // Excel (.xlsx & .csv) 匯入匯出中心 (採用 SheetJS 真實活頁簿)
+    function renderExcelModal() {
+      const exportTables = [
+        ['customers', '客戶基本資料'],
+        ['visits', '拜訪紀錄'],
+        ['salesCases', '成交案件'],
+        ['vehicles', '車輛清單'],
+        ['insurancePolicies', '保險紀錄'],
+        ['followups', '客戶追蹤清單']
+      ];
+
+      document.getElementById('excelModalBody').innerHTML = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-sm text-slate-900">1. 匯出真實 Excel (.xlsx) 活頁簿</h4>
+            <button onclick="exportAllSheetsXlsx()" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
+              一鍵匯出全部 6 張工作表 (.xlsx)
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            ${exportTables.map(([key, label]) => `
+              <button onclick="exportSingleSheetXlsx('${key}', '${label}')"
+                class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-left text-xs font-semibold text-slate-800 flex items-center justify-between">
+                <span>${label}</span>
+                <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-600"></i>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="border-t border-slate-200 pt-3 space-y-2.5">
+          <h4 class="font-bold text-sm text-slate-900">2. 匯入 Excel (.xlsx / .csv) 客戶資料</h4>
+          <p class="text-xs text-slate-500">自動讀取工作表第一列標題，支援預覽、重複公司名稱／統編過濾與匯入結果報告</p>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelFileUpload(event)"
+              class="text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold" />
+            <button type="button" onclick="loadSampleExcelPreview()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">
+              載入示範 Excel 測試匯入
+            </button>
+          </div>
+
+          ${ui.excelPreviewRows.length > 0 ? `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-bold text-slate-800">匯入前預覽（共 ${ui.excelPreviewRows.length} 筆）</span>
+                <label class="inline-flex items-center gap-1.5 text-slate-700">
+                  <input type="checkbox" ${ui.excelSkipDuplicate ? 'checked' : ''} onchange="ui.excelSkipDuplicate = this.checked" />
+                  <span>自動檢查並跳過重複公司名稱／統編</span>
+                </label>
+              </div>
+              <div class="overflow-x-auto max-h-40 border border-slate-200 rounded-lg bg-white">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-slate-100 text-slate-600">
+                    <tr>${ui.excelPreviewHeaders.map(h => `<th class="p-1.5 border-b">${escapeHtml(h)}</th>`).join('')}</tr>
+                  </thead>
+                  <tbody>
+                    ${ui.excelPreviewRows.slice(0, 6).map(r => `
+                      <tr class="border-b">${r.map(cell => `<td class="p-1.5">${escapeHtml(cell)}</td>`).join('')}</tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <button onclick="executeExcelCustomerImport()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">
+                確認執行匯入並產生報告
+              </button>
+            </div>
+          ` : ''}
+
+          ${ui.excelReport ? `
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+              <div class="font-bold">匯入完成結果報告：</div>
+              <div>成功匯入：<strong>${ui.excelReport.imported}</strong> 筆・跳過重複：<strong>${ui.excelReport.skipped}</strong> 筆・欄位格式錯誤：<strong>${ui.excelReport.errors}</strong> 筆</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function buildTableMatrix(tableKey) {
+      if (tableKey === 'customers') {
+        const rows = [['客戶編號', '公司名稱', '統一編號', '聯絡人', '電話', '地址', '分類', '最後接觸時間']];
+        state.customers.filter(c => !c.isDeleted).forEach(c => {
+          rows.push([c.id, c.companyName, c.taxId, c.contactName, c.phone, c.address, c.tier, c.lastContactAt]);
+        });
+        return rows;
+      }
+      if (tableKey === 'visits') {
+        const rows = [['拜訪編號', '客戶名稱', '拜訪時間', '拜訪原因', '拜訪結果', '內容', '下次追蹤日']];
+        state.visits.forEach(v => {
+          const c = state.customers.find(item => item.id === v.customerId);
+          rows.push([v.id, c?.companyName || '', v.visitedAt, v.reason, v.outcome, v.content, v.nextFollowUpDate || '']);
+        });
+        return rows;
+      }
+      if (tableKey === 'salesCases') {
+        const rows = [['案件編號', '客戶名稱', '成交金額', '預計交車日', '目前進度', '完成百分比']];
+        state.salesCases.forEach(sc => {
+          const c = state.customers.find(item => item.id === sc.customerId);
+          const p = calcCaseProgress(sc);
+          rows.push([sc.caseNumber, c?.companyName || '', sc.dealAmount, sc.expectedDeliveryDate, p.currentStageName, `${p.percent}%`]);
+        });
+        return rows;
+      }
+      if (tableKey === 'vehicles') {
+        const rows = [['車輛編號', '所屬客戶', '車型', '顏色', '引擎編號', '車牌號碼', '狀態']];
+        state.vehicles.forEach(v => {
+          const c = state.customers.find(item => item.id === v.customerId);
+          rows.push([v.id, c?.companyName || '', v.model, v.color, v.engineNumber, v.licensePlate, v.status]);
+        });
+        return rows;
+      }
+      if (tableKey === 'insurancePolicies') {
+        const rows = [['保單號碼', '所屬客戶', '車牌號碼', '產險公司', '險種', '保費', '生效日', '到期日']];
+        state.insurancePolicies.forEach(p => {
+          const c = state.customers.find(item => item.id === p.customerId);
+          const v = state.vehicles.find(item => item.id === p.vehicleId);
+          rows.push([p.policyNumber, c?.companyName || '', v?.licensePlate || '', p.insurer, p.insuranceType, p.premiumAmount, p.effectiveDate, p.expiryDate]);
+        });
+        return rows;
+      }
+      const rows = [['公司名稱', '聯絡人', '電話', '下次追蹤日', '追蹤事項']];
+      state.customers.filter(c => !c.isDeleted && c.nextFollowUpDate).forEach(c => {
+        rows.push([c.companyName, c.contactName, c.phone, c.nextFollowUpDate, c.nextFollowUpNote || '']);
+      });
+      return rows;
+    }
+
+    function exportSingleSheetXlsx(tableKey, label) {
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(buildTableMatrix(tableKey));
+      XLSX.utils.book_append_sheet(wb, ws, label);
+      XLSX.writeFile(wb, `商用車CRM_${label}_${getTaipeiTodayStr()}.xlsx`);
+      showToast(`已匯出「${label}」Excel 檔案`);
+    }
+
+    function exportAllSheetsXlsx() {
+      const wb = XLSX.utils.book_new();
+      [
+        ['customers', '客戶基本資料'],
+        ['visits', '拜訪紀錄'],
+        ['salesCases', '成交案件'],
+        ['vehicles', '車輛清單'],
+        ['insurancePolicies', '保險紀錄'],
+        ['followups', '客戶追蹤清單']
+      ].forEach(([key, label]) => {
+        const ws = XLSX.utils.aoa_to_sheet(buildTableMatrix(key));
+        XLSX.utils.book_append_sheet(wb, ws, label);
+      });
+      XLSX.writeFile(wb, `商用車CRM_完整業務報表_${getTaipeiTodayStr()}.xlsx`);
+      showToast('已匯出包含 6 張工作表的完整 Excel 報表');
+    }
+
+    function handleExcelFileUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = new Uint8Array(ev.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const firstSheet = wb.Sheets[wb.SheetNames[0]];
+          const matrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+          if (matrix.length < 2) {
+            showToast('檔案內容不足，請確認至少包含標題列與一筆資料', 'error');
+            return;
+          }
+          ui.excelPreviewHeaders = matrix[0].map(String);
+          ui.excelPreviewRows = matrix.slice(1).filter(r => r.some(cell => String(cell).trim() !== ''));
+          ui.excelReport = null;
+          renderExcelModal();
+        } catch (err) {
+          showToast(`解析 Excel 失敗：${err.message}`, 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function loadSampleExcelPreview() {
+      ui.excelPreviewHeaders = ['公司名稱', '統一編號', '聯絡人', '電話', '地址', '分類'];
+      ui.excelPreviewRows = [
+        ['大業通運股份有限公司', '23456789', '陳志豪', '03-361-8899', '桃園市八德區介壽路二段258號', '重點車隊'],
+        ['立達建材運輸有限公司', '66778899', '吳明哲', '03-355-4411', '桃園市蘆竹區南崁路二段150號', '營建工程行'],
+        ['', '11223344', '缺公司名稱錯誤測試', '03-311-2233', '桃園市桃園區春日路100號', '潛在開發客戶']
+      ];
+      ui.excelReport = null;
+      renderExcelModal();
+    }
+
+    async function executeExcelCustomerImport() {
+      let imported = 0, skipped = 0, errors = 0;
+      const today = getTaipeiTodayStr();
+      const nowStr = getTaipeiNowStr();
+
+      for (let i = 0; i < ui.excelPreviewRows.length; i++) {
+        const row = ui.excelPreviewRows[i];
+        const companyName = String(row[0] || '').trim();
+        const taxId = String(row[1] || '').trim();
+        const contactName = String(row[2] || '').trim();
+        const phone = String(row[3] || '').trim();
+        const address = String(row[4] || '').trim();
+        const tier = String(row[5] || '潛在開發客戶').trim();
+
+        if (!companyName || !phone) { errors++; continue; }
+        const isDup = state.customers.some(c => !c.isDeleted && (c.companyName === companyName || (taxId && c.taxId === taxId)));
+        if (isDup && ui.excelSkipDuplicate) { skipped++; continue; }
+
+        const custObj = {
+          id: `cust_imp_${Date.now()}_${i}`,
+          companyName,
+          taxId,
+          contactName: contactName || '未填寫',
+          phone,
+          address: address || '未填寫',
+          region: '桃園市',
+          lat: Number((24.95 + Math.random() * 0.1).toFixed(4)),
+          lng: Number((121.22 + Math.random() * 0.12).toFixed(4)),
+          tier,
+          tags: ['Excel匯入'],
+          notes: '透過 Excel / CSV 批次匯入建立',
+          lastContactAt: nowStr,
+          nextFollowUpDate: today,
+          nextFollowUpNote: '匯入客戶首次聯繫',
+          isDeleted: false,
+          createdAt: today
+        };
+        if (!cloud.isCloudMode) state.customers.unshift(custObj);
+        await persistDocument('customers', custObj);
+        imported++;
+      }
+
+      ui.excelReport = { imported, skipped, errors };
+      renderExcelModal();
+      renderApp();
+      showToast(`匯入完成：成功新增 ${imported} 筆`);
+    }
+
+    // Security Rules 與備份還原 Modal
+    function renderSecurityModal() {
+      const rulesCode = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(ownerId) {
+      return request.auth != null && request.auth.uid == ownerId;
+    }
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /customers/{docId} {
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+      allow read, update: if isOwner(resource.data.ownerId);
+      allow delete: if false; // 強制軟刪除保護，防止誤刪歷史關聯
+    }
+    match /{col}/{docId} {
+      allow read, write: if col in [
+        'contacts','visits','sales_cases','vehicles',
+        'insurance_policies','attachments','notifications'
+      ] && request.auth != null && (
+        request.method == 'create'
+          ? request.resource.data.ownerId == request.auth.uid
+          : isOwner(resource.data.ownerId)
+      );
+    }
+  }
+}`;
+
+      document.getElementById('securityModalBody').innerHTML = `
+        <div class="space-y-2 text-xs">
+          <h4 class="font-bold text-sm text-slate-900">1. Firestore Security Rules（使用者資料隔離與軟刪除保護）</h4>
+          <pre class="p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto">${escapeHtml(rulesCode)}</pre>
+        </div>
+
+        <div class="border-t border-slate-200 pt-3 space-y-2 text-xs">
+          <h4 class="font-bold text-sm text-slate-900">2. 完整系統備份與示範資料管理</h4>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="downloadJsonBackup()" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold">
+              匯出完整 JSON 備份檔
+            </button>
+            <button onclick="confirmResetDemo()" class="px-3.5 py-2 rounded-xl border border-rose-300 text-rose-700 font-semibold">
+              重置本地展示資料
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function downloadJsonBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `商用車CRM_完整備份_${getTaipeiTodayStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已匯出完整 JSON 備份檔');
+    }
+
+    function confirmResetDemo() {
+      openConfirm(
+        '重置本地展示資料',
+        '確定要恢復為初始商用車示範資料嗎？',
+        () => {
+          state = buildDemoDataset();
+          localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+          runReminderScan(false);
+          ui.selectedCustomerId = null;
+          renderApp();
+          showToast('已重置為初始示範資料');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 10. 啟動應用程式
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateTaipeiClock();
+      runReminderScan(false);
+      initFirebaseFromSavedConfig();
+      renderApp();
+    });
+  </script>
+</body>
+</html>
