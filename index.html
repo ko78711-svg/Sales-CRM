@@ -999,7 +999,7 @@
         if (st.code === 'EXPIRED') {
           generated.push({
             id: `rem_pol_exp_${p.id}`,
-            title: `車輛保險已到期：${vehInfo.plate || p.policyNumber}`,
+            title: `車輛保險已到期：${vehInfo.plate || p.policyNumber || ''}`,
             desc: `${ownerDisplay}・${p.insurer} 已於 ${p.expiryDate} 到期，請盡速辦理續保`,
             targetTab: 'insurance',
             targetId: p.id,
@@ -1008,7 +1008,7 @@
         } else if (st.code === 'SOON') {
           generated.push({
             id: `rem_pol_soon_${p.id}`,
-            title: `車輛保險即將到期（${st.label}）：${vehInfo.plate || p.policyNumber}`,
+            title: `車輛保險即將到期（${st.label}）：${vehInfo.plate || p.policyNumber || ''}`,
             desc: `${ownerDisplay}・${p.insurer} 將於 ${p.expiryDate} 到期`,
             targetTab: 'insurance',
             targetId: p.id,
@@ -1649,11 +1649,15 @@
                         <div class="text-slate-400">${escapeHtml(f.refType)} (${escapeHtml(f.refLabel)})・${f.fileSize}・${f.uploadedAt}</div>
                       </div>
                     </div>
-                    ${f.downloadUrl ? `
-                      <a href="${escapeHtml(f.downloadUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-medium shrink-0">開啟</a>
-                    ` : `
-                      <button onclick="showToast('本地展示模式已記錄檔案索引：${escapeHtml(f.fileName)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium shrink-0">檢視</button>
-                    `}
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      ${f.downloadUrl ? `
+                        <a href="${escapeHtml(f.downloadUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-medium">開啟</a>
+                      ` : `
+                        <button onclick="showToast('本地展示模式已記錄檔案索引')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium">檢視</button>
+                      `}
+                      <button onclick="openRenameAttachment('${f.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 font-medium">改名</button>
+                      <button onclick="deleteAttachment('${f.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-medium">刪除</button>
+                    </div>
                   </div>
                 `).join('')}
               </div>
@@ -2176,7 +2180,7 @@
               </div>
               <div class="text-xs text-slate-600 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                 <span>客戶：<strong>${escapeHtml(ownerName)}</strong></span>
-                <span>保單號碼：<span class="font-mono">${escapeHtml(policy.policyNumber)}</span></span>
+                ${policy.policyNumber ? `<span>身分證字號/統編：<span class="font-mono">${escapeHtml(policy.policyNumber)}</span></span>` : ''}
                 ${vehInfo.engineNumber ? `<span>引擎號碼：<span class="font-mono">${escapeHtml(vehInfo.engineNumber)}</span></span>` : ''}
               </div>
             </div>
@@ -3240,8 +3244,8 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">保單號碼 *</label>
-              <input id="fp_policyNo" required placeholder="例：1501-26CT99123" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">身分證字號/統編（非必填）</label>
+              <input id="fp_policyNo" placeholder="例：A123456789 / 12345678" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">保費金額 (NT$) *</label>
@@ -3418,7 +3422,7 @@
       const validVehicles = state.vehicles.filter(v => !v.isDeleted || v.id === pol.vehicleId);
       const currentMode = pol.vehicleId ? 'SYSTEM' : 'EXTERNAL';
 
-      document.getElementById('formModalTitle').textContent = `編輯保單：${pol.policyNumber}`;
+      document.getElementById('formModalTitle').textContent = `編輯保單：${pol.policyNumber || getPolicyVehicleDisplay(pol).plate}`;
       document.getElementById('formModalBody').innerHTML = `
         <form onsubmit="submitEditPolicyForm(event, '${pol.id}')" class="space-y-3 text-sm">
           <div>
@@ -3495,8 +3499,8 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">保單號碼 *</label>
-              <input id="ep_policyNo" required value="${escapeHtml(pol.policyNumber)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">身分證字號/統編（非必填）</label>
+              <input id="ep_policyNo" value="${escapeHtml(pol.policyNumber)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">保費金額 (NT$) *</label>
@@ -3609,7 +3613,7 @@
 
       openConfirm(
         '刪除保單確認',
-        `確定要刪除保單「${pol.policyNumber}」嗎？${warningExtra}`,
+        `確定要刪除保單「${pol.policyNumber || getPolicyVehicleDisplay(pol).plate}」嗎？${warningExtra}`,
         async () => {
           // 若後續有續保保單指向此舊保單，解除舊單關聯並繼承更早一年的關聯
           for (const child of childRenewals) {
@@ -3640,7 +3644,7 @@
         <form onsubmit="submitRenewPolicy(event, '${oldPol.id}')" class="space-y-3 text-sm">
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 space-y-1">
             <div>續保車輛：<strong>${escapeHtml(vehInfo.plate)}</strong>（${escapeHtml(vehInfo.sourceLabel)} ${vehInfo.model ? `・${escapeHtml(vehInfo.model)}` : ''}）</div>
-            <div>續保原則：系統將建立一筆全新保單並關聯上一年度保單（${escapeHtml(oldPol.policyNumber)}），歷史保費紀錄完整保留不覆蓋。</div>
+            <div>續保原則：系統將建立一筆全新保單並關聯上一年度保單（${escapeHtml(oldPol.policyNumber || getPolicyVehicleDisplay(oldPol).plate)}），歷史保費紀錄完整保留不覆蓋。</div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -3658,8 +3662,8 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">新保單號碼 *</label>
-              <input id="fr_policyNo" required value="${escapeHtml(oldPol.policyNumber)}-R" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">身分證字號/統編（非必填）</label>
+              <input id="fr_policyNo" value="${escapeHtml(oldPol.policyNumber || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">新年度保費 (NT$) *</label>
@@ -3737,7 +3741,7 @@
             <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
               <div>
                 <div class="font-bold text-sm text-slate-900">${p.effectiveDate} ～ ${p.expiryDate}</div>
-                <div class="text-slate-600 mt-0.5">${escapeHtml(p.insurer)}・${escapeHtml(p.insuranceType)}・保單：${escapeHtml(p.policyNumber)}</div>
+                <div class="text-slate-600 mt-0.5">${escapeHtml(p.insurer)}・${escapeHtml(p.insuranceType)}${p.policyNumber ? `・${escapeHtml(p.policyNumber)}` : ''}</div>
               </div>
               <div class="text-sm font-bold text-blue-700">NT$ ${Number(p.premiumAmount).toLocaleString()}</div>
             </div>
@@ -3782,6 +3786,56 @@
       await persistDocument('attachments', attObj);
       renderApp();
       showToast(`已上傳附件：${file.name}`);
+    }
+
+
+    // 附件：修改名稱
+    function openRenameAttachment(attId) {
+      const att = state.attachments.find(a => a.id === attId);
+      if (!att) return;
+      document.getElementById('formModalTitle').textContent = '修改附件名稱';
+      document.getElementById('formModalBody').innerHTML = `
+        <form onsubmit="submitRenameAttachment(event, '${att.id}')" class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">檔案名稱 *</label>
+            <input id="fa_fileName" required value="${escapeHtml(att.fileName)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="closeModal('formModal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold">取消</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-semibold">儲存</button>
+          </div>
+        </form>
+      `;
+      openModal('formModal');
+      setTimeout(() => document.getElementById('fa_fileName')?.select(), 50);
+    }
+
+    async function submitRenameAttachment(e, attId) {
+      e.preventDefault();
+      const att = state.attachments.find(a => a.id === attId);
+      if (!att) return;
+      const name = document.getElementById('fa_fileName').value.trim();
+      if (!name) return;
+      att.fileName = name;
+      await persistDocument('attachments', att);
+      closeModal('formModal');
+      renderApp();
+      showToast('已修改附件名稱');
+    }
+
+    // 附件：刪除
+    function deleteAttachment(attId) {
+      const att = state.attachments.find(a => a.id === attId);
+      if (!att) return;
+      openConfirm('刪除附件確認', `確定要刪除附件「${att.fileName}」嗎？`, async () => {
+        state.attachments = state.attachments.filter(a => a.id !== attId);
+        await deleteDocumentFromStore('attachments', attId);
+        if (cloud.isCloudMode && cloud.storage && att.downloadUrl) {
+          try { await cloud.storage.refFromURL(att.downloadUrl).delete(); } catch (err) { /* 檔案可能已不存在 */ }
+        }
+        renderApp();
+        showToast('已刪除附件');
+      });
     }
 
     // 路線規劃控制
@@ -4173,7 +4227,7 @@
         return rows;
       }
       if (tableKey === 'insurancePolicies') {
-        const rows = [['保單號碼', '所屬客戶', '車輛來源', '車牌號碼', '車型', '產險公司', '險種', '保費', '生效日', '到期日']];
+        const rows = [['身分證字號/統編', '所屬客戶', '車輛來源', '車牌號碼', '車型', '產險公司', '險種', '保費', '生效日', '到期日']];
         state.insurancePolicies.forEach(p => {
           const c = p.customerId ? state.customers.find(item => item.id === p.customerId) : null;
           const vehInfo = getPolicyVehicleDisplay(p);
