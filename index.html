@@ -892,6 +892,32 @@
       bindCol('vehicles', 'vehicles');
       bindCol('insurance_policies', 'insurancePolicies');
       bindCol('attachments', 'attachments');
+
+      // 自訂選單與系統設定（存放於 users/{uid}），其他裝置更新時即時同步
+      const unsubSettings = cloud.db.collection('users').doc(uid).onSnapshot(doc => {
+        // 自己剛寫入、尚未送達雲端的變更不需回灌，避免覆蓋編輯中的內容
+        if (doc.metadata.hasPendingWrites) return;
+        const data = doc.data();
+        if (!data) return;
+        let changed = false;
+        if (data.customOptions) {
+          state.customOptions = { ...getDefaultCustomOptions(), ...data.customOptions };
+          changed = true;
+        }
+        if (data.settings) {
+          state.settings = { ...state.settings, ...data.settings };
+          changed = true;
+        }
+        if (!changed) return;
+        saveLocalState();
+        // 若正在輸入選項名稱，先不重繪彈窗，避免輸入中被打斷
+        const active = document.activeElement;
+        const typing = active && active.tagName === 'INPUT' && active.closest('#optionsModal');
+        renderApp();
+        const optModal = document.getElementById('optionsModal');
+        if (optModal && !optModal.classList.contains('hidden') && !typing) renderOptionsModal();
+      });
+      cloud.unsubscribers.push(unsubSettings);
     }
 
     // =========================================================================
