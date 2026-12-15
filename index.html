@@ -1545,9 +1545,13 @@
                       </div>
                       <div class="text-xs text-slate-500 mt-0.5">市話：${escapeHtml(ct.phone)} ${ct.mobile ? `・手機：${escapeHtml(ct.mobile)}` : ''}</div>
                     </div>
-                    <a href="tel:${escapeHtml(ct.mobile || ct.phone)}" class="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100">
-                      <i data-lucide="phone" class="w-4 h-4"></i>
-                    </a>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <a href="tel:${escapeHtml(ct.mobile || ct.phone)}" class="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100">
+                        <i data-lucide="phone" class="w-4 h-4"></i>
+                      </a>
+                      <button onclick="openContactForm('${c.id}', '${ct.id}')" class="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-medium">編輯</button>
+                      <button onclick="deleteContact('${ct.id}')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-medium">刪除</button>
+                    </div>
                   </div>
                 `).join('')}
               </div>
@@ -1585,6 +1589,7 @@
                       </div>
                     </div>
                     <p class="text-sm text-slate-700 mt-2 leading-relaxed">${escapeHtml(v.content)}</p>
+                    <div class="mt-2 flex justify-end"><button onclick="openVisitForm('', '${v.id}')" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-medium">編輯</button></div>
                     ${v.nextFollowUpDate ? `
                       <div class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-amber-700 flex items-center gap-1.5">
                         <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
@@ -1773,7 +1778,10 @@
                       <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">${escapeHtml(v.outcome)}</span>
                     </div>
                   </div>
-                  <div class="text-xs text-slate-400">拜訪時間：${escapeHtml(v.visitedAt)}</div>
+                  <div class="text-xs text-slate-400 flex items-center justify-between">
+                    <span>拜訪時間：${escapeHtml(v.visitedAt)}</span>
+                    <button onclick="openVisitForm('', '${v.id}')" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 font-medium">編輯</button>
+                  </div>
                   <p class="text-sm text-slate-700 leading-relaxed">${escapeHtml(v.content)}</p>
                   ${v.nextFollowUpDate ? `
                     <div class="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/70 text-xs text-amber-800 flex items-center justify-between gap-2">
@@ -2012,10 +2020,12 @@
               </div>
               <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-4 gap-y-1">
                 <span>成交總額：<strong class="text-slate-800">NT$ ${Number(sc.dealAmount).toLocaleString()}</strong></span>
+                ${(sc.extraItems || []).length ? `<span>配件／服務：<strong class="text-slate-800">NT$ ${getCaseTotals(sc).extraPrice.toLocaleString()}</strong></span><span>加總應收：<strong class="text-indigo-700">NT$ ${getCaseTotals(sc).receivable.toLocaleString()}</strong></span>` : ''}
                 <span>車輛數量：<strong class="text-slate-800">${caseVehicles.length} 台</strong></span>
                 <span>預計交車：${sc.expectedDeliveryDate || '未定'}</span>
                 ${sc.actualDeliveryDate ? `<span>實際交車：<strong class="text-emerald-700">${sc.actualDeliveryDate}</strong></span>` : ''}
               </div>
+              ${(sc.extraItems || []).length ? `<div class="text-[11px] text-slate-500 mt-1">加購：${sc.extraItems.map(it => `${escapeHtml(it.type)}・${escapeHtml(it.name || '未命名')} NT$ ${Number(it.price || 0).toLocaleString()}`).join('、')}</div>` : ''}
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5">
@@ -2347,6 +2357,20 @@
         if (target) {
           Object.assign(target, { companyName, taxId, tier, contactName, phone, address, tags: selectedTags, notes });
           await persistDocument('customers', target);
+
+          // 同步「主要聯絡人」：客戶基本資料的聯絡人／電話變更時，聯絡人清單一併更新
+          const custContactList = state.contacts.filter(ct => ct.customerId === editId);
+          const primaryContact = custContactList.find(ct => ct.isPrimary) || custContactList[0];
+          if (primaryContact) {
+            primaryContact.name = contactName;
+            primaryContact.phone = phone;
+            primaryContact.isPrimary = true;
+            await persistDocument('contacts', primaryContact);
+          } else if (contactName) {
+            const newPrimary = { id: 'con_' + Date.now(), customerId: editId, name: contactName, title: '主要聯絡人', phone, mobile: '', isPrimary: true };
+            if (!cloud.isCloudMode) state.contacts.push(newPrimary);
+            await persistDocument('contacts', newPrimary);
+          }
         }
         showToast('已更新客戶資料');
       } else {
@@ -2396,43 +2420,108 @@
       renderApp();
     }
 
-    function openAddContactForm(customerId) {
-      document.getElementById('formModalTitle').textContent = '新增客戶聯絡人';
+    function openAddContactForm(customerId) { openContactForm(customerId, ''); }
+
+    function openContactForm(customerId, contactId = '') {
+      const ct = contactId ? state.contacts.find(x => x.id === contactId) : null;
+      document.getElementById('formModalTitle').textContent = ct ? '編輯客戶聯絡人' : '新增客戶聯絡人';
       document.getElementById('formModalBody').innerHTML = `
-        <form onsubmit="submitAddContact(event, '${customerId}')" class="space-y-3 text-sm">
+        <form onsubmit="submitContactForm(event, '${customerId}', '${contactId}')" class="space-y-3 text-sm">
           <div class="grid grid-cols-2 gap-2.5">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">姓名 *</label><input id="fc_name" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">職稱</label><input id="fc_title" placeholder="例：車隊隊長 / 會計" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">姓名 *</label><input id="fc_name" required value="${escapeHtml(ct?.name || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">職稱</label><input id="fc_title" value="${escapeHtml(ct?.title || '')}" placeholder="例：車隊隊長 / 會計" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話 *</label><input id="fc_phone" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">行動電話</label><input id="fc_mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話 *</label><input id="fc_phone" required value="${escapeHtml(ct?.phone || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">行動電話</label><input id="fc_mobile" value="${escapeHtml(ct?.mobile || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
+          <label class="flex items-center gap-2 text-xs text-slate-700">
+            <input id="fc_isPrimary" type="checkbox" ${ct?.isPrimary ? 'checked' : ''} />
+            設為主要聯絡人（會同步更新客戶基本資料的聯絡人與電話）
+          </label>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">新增聯絡人</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">${ct ? '儲存修改' : '新增聯絡人'}</button>
           </div>
         </form>
       `;
       openModal('formModal');
     }
 
-    async function submitAddContact(e, customerId) {
+    // 將主要聯絡人資料回寫到客戶基本資料
+    async function syncCustomerFromPrimaryContact(customerId) {
+      const cust = state.customers.find(c => c.id === customerId);
+      const primary = state.contacts.find(ct => ct.customerId === customerId && ct.isPrimary);
+      if (!cust || !primary) return;
+      cust.contactName = primary.name;
+      cust.phone = primary.phone;
+      await persistDocument('customers', cust);
+    }
+
+    async function submitContactForm(e, customerId, contactId) {
       e.preventDefault();
-      const contactObj = {
-        id: 'con_' + Date.now(),
-        customerId,
+      const siblings = state.contacts.filter(ct => ct.customerId === customerId && ct.id !== contactId);
+      let isPrimary = document.getElementById('fc_isPrimary').checked;
+      if (!isPrimary && !siblings.some(ct => ct.isPrimary)) isPrimary = true; // 至少保留一位主要聯絡人
+      const fields = {
         name: document.getElementById('fc_name').value.trim(),
         title: document.getElementById('fc_title').value.trim(),
         phone: document.getElementById('fc_phone').value.trim(),
         mobile: document.getElementById('fc_mobile').value.trim(),
-        isPrimary: false
+        isPrimary
       };
-      if (!cloud.isCloudMode) state.contacts.push(contactObj);
-      await persistDocument('contacts', contactObj);
+
+      if (isPrimary) {
+        for (const other of siblings.filter(ct => ct.isPrimary)) {
+          other.isPrimary = false;
+          await persistDocument('contacts', other);
+        }
+      }
+
+      if (contactId) {
+        const ct = state.contacts.find(x => x.id === contactId);
+        if (ct) {
+          Object.assign(ct, fields);
+          await persistDocument('contacts', ct);
+        }
+      } else {
+        const contactObj = { id: 'con_' + Date.now(), customerId, ...fields };
+        if (!cloud.isCloudMode) state.contacts.push(contactObj);
+        await persistDocument('contacts', contactObj);
+      }
+
+      if (isPrimary) await syncCustomerFromPrimaryContact(customerId);
       closeModal('formModal');
       renderApp();
-      showToast('已新增聯絡人');
+      showToast(contactId ? '已更新聯絡人' : '已新增聯絡人');
+    }
+
+    function deleteContact(contactId) {
+      const ct = state.contacts.find(x => x.id === contactId);
+      if (!ct) return;
+      openConfirm('刪除聯絡人確認', `確定要刪除聯絡人「${ct.name}」嗎？`, async () => {
+        const customerId = ct.customerId;
+        const wasPrimary = ct.isPrimary;
+        state.contacts = state.contacts.filter(x => x.id !== contactId);
+        await deleteDocumentFromStore('contacts', contactId);
+
+        if (wasPrimary) {
+          const next = state.contacts.find(x => x.customerId === customerId);
+          if (next) {
+            next.isPrimary = true;
+            await persistDocument('contacts', next);
+            await syncCustomerFromPrimaryContact(customerId);
+          } else {
+            const cust = state.customers.find(c => c.id === customerId);
+            if (cust) {
+              cust.contactName = '未填寫';
+              await persistDocument('customers', cust);
+            }
+          }
+        }
+        renderApp();
+        showToast('已刪除聯絡人');
+      });
     }
 
     function softDeleteCustomer(customerId) {
@@ -2462,93 +2551,210 @@
       showToast('已還原客戶檔案');
     }
 
-    // 拜訪表單
-    function openVisitForm(presetCustomerId = '') {
-      const activeCustomers = state.customers.filter(c => !c.isDeleted);
-      const reasons = state.customOptions.visit_reason.filter(o => o.active);
-      const outcomes = state.customOptions.visit_outcome.filter(o => o.active);
-      const nowStr = getTaipeiNowStr();
-      const today = getTaipeiTodayStr();
+    // 時間選單（日期 + 時 + 分 下拉）
+    function timePickerHtml(prefix, value) {
+      const [datePart, timePart] = String(value || '').split(' ');
+      const [hh, mm] = (timePart || '09:00').split(':');
+      const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+      const mins = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+      if (mm && !mins.includes(mm)) { mins.push(mm); mins.sort(); }
+      const selCls = 'px-2 py-2 rounded-xl border border-slate-300 bg-white';
+      return `
+        <div class="flex items-center gap-1.5">
+          <input id="${prefix}_date" type="date" required value="${datePart || ''}" class="flex-1 min-w-0 px-2 py-2 rounded-xl border border-slate-300" />
+          <select id="${prefix}_hour" class="${selCls}">${hours.map(h => `<option value="${h}" ${h === hh ? 'selected' : ''}>${h}</option>`).join('')}</select>
+          <span class="text-slate-500">:</span>
+          <select id="${prefix}_min" class="${selCls}">${mins.map(m => `<option value="${m}" ${m === mm ? 'selected' : ''}>${m}</option>`).join('')}</select>
+        </div>`;
+    }
 
-      document.getElementById('formModalTitle').textContent = '新增客戶拜訪紀錄';
+    function readTimePicker(prefix) {
+      return `${document.getElementById(prefix + '_date').value} ${document.getElementById(prefix + '_hour').value}:${document.getElementById(prefix + '_min').value}`;
+    }
+
+    // 拜訪表單（新增 / 編輯）
+    function openVisitForm(presetCustomerId = '', editId = '') {
+      const editing = editId ? state.visits.find(v => v.id === editId) : null;
+      const activeCustomers = state.customers.filter(c => !c.isDeleted || (editing && c.id === editing.customerId));
+      const reasons = state.customOptions.visit_reason.filter(o => o.active || o.label === editing?.reason);
+      const outcomes = state.customOptions.visit_outcome.filter(o => o.active || o.label === editing?.outcome);
+      const nowRaw = getTaipeiNowStr();
+      const nowStr = nowRaw.slice(0, 14) + String(Math.floor(Number(nowRaw.slice(14, 16)) / 5) * 5).padStart(2, '0');
+      const today = getTaipeiTodayStr();
+      const selectedCustomerId = editing ? editing.customerId : presetCustomerId;
+      const nextDateValue = editing ? (editing.nextFollowUpDate || '') : today;
+
+      document.getElementById('formModalTitle').textContent = editing ? '編輯客戶拜訪紀錄' : '新增客戶拜訪紀錄';
       document.getElementById('formModalBody').innerHTML = `
-        <form onsubmit="submitVisitForm(event)" class="space-y-3 text-sm">
+        <form onsubmit="submitVisitForm(event, '${editId}')" class="space-y-3 text-sm">
           <div>
             <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪客戶 *</label>
             <select id="fv_customerId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-              ${activeCustomers.map(c => `<option value="${c.id}" ${c.id === presetCustomerId ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`).join('')}
+              ${activeCustomers.map(c => `<option value="${c.id}" ${c.id === selectedCustomerId ? 'selected' : ''}>${escapeHtml(c.companyName)}</option>`).join('')}
             </select>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">拜訪時間 *</label><input id="fv_visitedAt" required value="${nowStr}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪時間 *</label>
+            ${timePickerHtml('fv_visitedAt', editing ? editing.visitedAt : nowStr)}
+          </div>
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪原因 *</label>
               <select id="fv_reason" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-                ${reasons.map(r => `<option value="${escapeHtml(r.label)}">${escapeHtml(r.label)}</option>`).join('')}
+                ${reasons.map(r => `<option value="${escapeHtml(r.label)}" ${r.label === editing?.reason ? 'selected' : ''}>${escapeHtml(r.label)}</option>`).join('')}
               </select>
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪結果 *</label>
               <select id="fv_outcome" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-                ${outcomes.map(o => `<option value="${escapeHtml(o.label)}">${escapeHtml(o.label)}</option>`).join('')}
+                ${outcomes.map(o => `<option value="${escapeHtml(o.label)}" ${o.label === editing?.outcome ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
               </select>
             </div>
           </div>
           <div>
             <label class="text-xs font-semibold text-slate-600 block mb-1">拜訪內容摘要 *</label>
-            <textarea id="fv_content" required rows="3" placeholder="記錄客戶車型需求、報價條件、競品比較或交車細節..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+            <textarea id="fv_content" required rows="3" placeholder="記錄客戶車型需求、報價條件、競品比較或交車細節..." class="w-full px-3 py-2 rounded-xl border border-slate-300">${escapeHtml(editing?.content || '')}</textarea>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">下次預計聯絡日期</label><input id="fv_nextDate" type="date" value="${today}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">下次追蹤事項</label><input id="fv_nextAction" placeholder="例：提供正式報價單" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 block mb-1">下次預計聯絡日期（可留空）</label>
+              <div class="flex items-center gap-1.5">
+                <input id="fv_nextDate" type="date" value="${nextDateValue}" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300" />
+                <button type="button" onclick="document.getElementById('fv_nextDate').value=''" class="px-2.5 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium shrink-0">清除</button>
+              </div>
+            </div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">下次追蹤事項</label><input id="fv_nextAction" value="${escapeHtml(editing?.nextAction || '')}" placeholder="例：提供正式報價單" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal('formModal')" class="px-4 py-2 rounded-xl border border-slate-300">取消</button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">儲存並更新最後接觸時間</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">${editing ? '儲存修改' : '儲存並更新最後接觸時間'}</button>
           </div>
         </form>
       `;
       openModal('formModal');
     }
 
-    async function submitVisitForm(e) {
+    // 依該客戶「最新一筆拜訪」同步最後接觸時間與下次追蹤
+    async function syncCustomerFromVisits(customerId) {
+      const cust = state.customers.find(c => c.id === customerId);
+      if (!cust) return;
+      const latest = state.visits
+        .filter(v => v.customerId === customerId)
+        .sort((a, b) => (b.visitedAt || '').localeCompare(a.visitedAt || ''))[0];
+      if (!latest) return;
+      cust.lastContactAt = latest.visitedAt;
+      cust.nextFollowUpDate = latest.nextFollowUpDate || '';
+      cust.nextFollowUpNote = latest.nextFollowUpDate ? (latest.nextAction || '') : '';
+      await persistDocument('customers', cust);
+    }
+
+    async function submitVisitForm(e, editId = '') {
       e.preventDefault();
       const customerId = document.getElementById('fv_customerId').value;
-      const visitedAt = document.getElementById('fv_visitedAt').value.trim();
+      const visitedAt = readTimePicker('fv_visitedAt');
       const reason = document.getElementById('fv_reason').value;
       const outcome = document.getElementById('fv_outcome').value;
       const content = document.getElementById('fv_content').value.trim();
       const nextFollowUpDate = document.getElementById('fv_nextDate').value;
       const nextAction = document.getElementById('fv_nextAction').value.trim();
 
-      const visitObj = {
-        id: 'vis_' + Date.now(),
-        customerId,
-        visitedAt,
-        reason,
-        outcome,
-        content,
-        nextFollowUpDate,
-        nextAction,
-        updatedAt: visitedAt
-      };
-      if (!cloud.isCloudMode) state.visits.unshift(visitObj);
-      await persistDocument('visits', visitObj);
-
-      const cust = state.customers.find(c => c.id === customerId);
-      if (cust) {
-        cust.lastContactAt = visitedAt;
-        if (nextFollowUpDate) {
-          cust.nextFollowUpDate = nextFollowUpDate;
-          cust.nextFollowUpNote = nextAction;
+      let oldCustomerId = '';
+      if (editId) {
+        const v = state.visits.find(x => x.id === editId);
+        if (v) {
+          oldCustomerId = v.customerId;
+          Object.assign(v, { customerId, visitedAt, reason, outcome, content, nextFollowUpDate, nextAction, updatedAt: getTaipeiNowStr() });
+          await persistDocument('visits', v);
         }
-        await persistDocument('customers', cust);
+      } else {
+        const visitObj = {
+          id: 'vis_' + Date.now(),
+          customerId,
+          visitedAt,
+          reason,
+          outcome,
+          content,
+          nextFollowUpDate,
+          nextAction,
+          updatedAt: visitedAt
+        };
+        if (!cloud.isCloudMode) state.visits.unshift(visitObj);
+        await persistDocument('visits', visitObj);
       }
+
+      await syncCustomerFromVisits(customerId);
+      if (oldCustomerId && oldCustomerId !== customerId) await syncCustomerFromVisits(oldCustomerId);
 
       runReminderScan(false);
       closeModal('formModal');
       renderApp();
-      showToast('已儲存拜訪紀錄，並同步更新客戶最後接觸時間');
+      showToast(editId ? '已更新拜訪紀錄' : '已儲存拜訪紀錄，並同步更新客戶最後接觸時間');
+    }
+
+    // ===== 成交案件：配件／監理服務等加購項目（成本、末端售價、應收加總） =====
+    function getCaseTotals(sc) {
+      const items = sc.extraItems || [];
+      const extraCost = items.reduce((sum, it) => sum + Number(it.cost || 0), 0);
+      const extraPrice = items.reduce((sum, it) => sum + Number(it.price || 0), 0);
+      return { extraCost, extraPrice, extraProfit: extraPrice - extraCost, receivable: Number(sc.dealAmount || 0) + extraPrice };
+    }
+
+    function renderCaseExtraSection(prefix) {
+      return `
+        <div class="border-t border-slate-200 pt-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800">配件／監理服務等加購項目</span>
+            <button type="button" onclick="appendCaseExtraRow('${prefix}')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold">+ 增加項目</button>
+          </div>
+          <div id="${prefix}_extraRows" class="space-y-2"></div>
+          <div id="${prefix}_summary" class="p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-xs space-y-1"></div>
+        </div>`;
+    }
+
+    function appendCaseExtraRow(prefix, preset = null) {
+      const container = document.getElementById(prefix + '_extraRows');
+      if (!container) return;
+      const types = ['配件', '監理服務', '其他'];
+      const div = document.createElement('div');
+      div.className = 'case-extra-row p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5';
+      div.innerHTML = `
+        <div class="grid grid-cols-5 gap-1.5 text-xs">
+          <select class="ce-type col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 bg-white">
+            ${types.map(t => `<option value="${t}" ${preset?.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+          <input class="ce-name col-span-3 px-2 py-1.5 rounded-lg border border-slate-300" placeholder="項目名稱（例：貨斗護欄、過戶）" value="${escapeHtml(preset?.name || '')}" />
+        </div>
+        <div class="grid grid-cols-5 gap-1.5 text-xs items-center">
+          <input type="number" min="0" class="ce-cost col-span-2 px-2 py-1.5 rounded-lg border border-slate-300" placeholder="成本" value="${preset?.cost ?? ''}" />
+          <input type="number" min="0" class="ce-price col-span-2 px-2 py-1.5 rounded-lg border border-slate-300" placeholder="末端售價" value="${preset?.price ?? ''}" />
+          <button type="button" onclick="this.closest('.case-extra-row').remove(); recalcCaseTotals('${prefix}')" class="text-rose-600 hover:underline">移除</button>
+        </div>`;
+      container.appendChild(div);
+      recalcCaseTotals(prefix);
+    }
+
+    function collectCaseExtras(prefix) {
+      return [...document.querySelectorAll(`#${prefix}_extraRows .case-extra-row`)].map((row, i) => ({
+        id: 'ext_' + Date.now() + '_' + i,
+        type: row.querySelector('.ce-type').value,
+        name: row.querySelector('.ce-name').value.trim(),
+        cost: Number(row.querySelector('.ce-cost').value || 0),
+        price: Number(row.querySelector('.ce-price').value || 0)
+      })).filter(it => it.name || it.cost || it.price);
+    }
+
+    function recalcCaseTotals(prefix) {
+      const box = document.getElementById(prefix + '_summary');
+      if (!box) return;
+      const amountEl = document.getElementById(prefix + '_amount');
+      const items = collectCaseExtras(prefix);
+      const t = getCaseTotals({ dealAmount: Number(amountEl?.value || 0), extraItems: items });
+      const fmt = n => 'NT$ ' + Number(n).toLocaleString();
+      box.innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-600">車輛成交金額</span><span>${fmt(amountEl?.value || 0)}</span></div>
+        <div class="flex justify-between"><span class="text-slate-600">加購項目末端售價合計</span><span>${fmt(t.extraPrice)}</span></div>
+        <div class="flex justify-between text-slate-500"><span>加購項目成本合計 / 毛利</span><span>${fmt(t.extraCost)} / ${fmt(t.extraProfit)}</span></div>
+        <div class="flex justify-between border-t border-indigo-200 pt-1.5 text-sm font-bold text-indigo-800"><span>加總應收金額</span><span>${fmt(t.receivable)}</span></div>`;
     }
 
     // 成交案件表單（一案多車）
@@ -2560,7 +2766,7 @@
       window._caseVehicleRowCount = 0;
       document.getElementById('formModalTitle').textContent = '新增成交案件（支援一案多車獨立建檔）';
       document.getElementById('formModalBody').innerHTML = `
-        <form onsubmit="submitCaseForm(event)" class="space-y-3 text-sm">
+        <form onsubmit="submitCaseForm(event)" oninput="recalcCaseTotals('fsc')" class="space-y-3 text-sm">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div><label class="text-xs font-semibold text-slate-600 block mb-1">案件編號（自動產生）</label><input id="fsc_caseNo" readonly value="${autoCaseNo}" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 font-mono font-bold" /></div>
             <div>
@@ -2583,6 +2789,8 @@
             <div id="caseVehicleRows" class="space-y-2.5"></div>
           </div>
 
+          ${renderCaseExtraSection('fsc')}
+
           <div>
             <label class="text-xs font-semibold text-slate-600 block mb-1">案件備註</label>
             <input id="fsc_notes" placeholder="車體廠規格、貸款/租賃條件等..." class="w-full px-3 py-2 rounded-xl border border-slate-300" />
@@ -2596,6 +2804,7 @@
       `;
       openModal('formModal');
       appendCaseVehicleRow();
+      recalcCaseTotals('fsc');
     }
 
     function appendCaseVehicleRow(containerId = 'caseVehicleRows', presetData = null) {
@@ -2657,6 +2866,7 @@
         expectedDeliveryDate,
         actualDeliveryDate: '',
         notes,
+        extraItems: collectCaseExtras('fsc'),
         isDeleted: false,
         createdAt: getTaipeiTodayStr(),
         stages: stageList
@@ -2700,7 +2910,7 @@
       window._caseVehicleRowCount = 0;
       document.getElementById('formModalTitle').textContent = `編輯成交案件：${sc.caseNumber}`;
       document.getElementById('formModalBody').innerHTML = `
-        <form onsubmit="submitEditCaseForm(event, '${sc.id}')" class="space-y-3 text-sm">
+        <form onsubmit="submitEditCaseForm(event, '${sc.id}')" oninput="recalcCaseTotals('esc')" class="space-y-3 text-sm">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">案件編號</label>
@@ -2746,6 +2956,8 @@
             <div id="editCaseVehicleRows" class="space-y-2.5"></div>
           </div>
 
+          ${renderCaseExtraSection('esc')}
+
           <div>
             <label class="text-xs font-semibold text-slate-600 block mb-1">案件備註</label>
             <input id="esc_notes" value="${escapeHtml(sc.notes || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
@@ -2759,6 +2971,8 @@
       `;
       openModal('formModal');
       caseVehicles.forEach(v => appendCaseVehicleRow('editCaseVehicleRows', v));
+      (sc.extraItems || []).forEach(it => appendCaseExtraRow('esc', it));
+      recalcCaseTotals('esc');
     }
 
     async function submitEditCaseForm(e, caseId) {
@@ -2778,6 +2992,7 @@
       sc.expectedDeliveryDate = expectedDeliveryDate;
       sc.actualDeliveryDate = actualDeliveryDate;
       sc.notes = document.getElementById('esc_notes').value.trim();
+      sc.extraItems = collectCaseExtras('esc');
 
       if (jumpVal === 'ALL_DONE') {
         sc.stages.forEach(st => {
@@ -4236,11 +4451,12 @@
         return rows;
       }
       if (tableKey === 'salesCases') {
-        const rows = [['案件編號', '客戶名稱', '成交金額', '預計交車日', '目前進度', '完成百分比']];
+        const rows = [['案件編號', '客戶名稱', '成交金額', '配件／監理售價', '配件／監理成本', '加總應收金額', '預計交車日', '目前進度', '完成百分比']];
         state.salesCases.forEach(sc => {
           const c = state.customers.find(item => item.id === sc.customerId);
           const p = calcCaseProgress(sc);
-          rows.push([sc.caseNumber, c?.companyName || '', sc.dealAmount, sc.expectedDeliveryDate, p.currentStageName, `${p.percent}%`]);
+          const tt = getCaseTotals(sc);
+          rows.push([sc.caseNumber, c?.companyName || '', sc.dealAmount, tt.extraPrice, tt.extraCost, tt.receivable, sc.expectedDeliveryDate, p.currentStageName, `${p.percent}%`]);
         });
         return rows;
       }
