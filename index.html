@@ -8,6 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="商用車CRM" />
   <title>商用車業務個人管理系統 CRM 正式版</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
 
   <!-- Tailwind CSS & Lucide Icons -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -253,28 +257,13 @@
 
   <script>
     // =========================================================================
-    // 1. PWA Manifest 動態註冊（支援 iPhone / Android / 電腦加入主畫面）
+    // 1. PWA：Service Worker 註冊（manifest 與圖示已改為靜態檔案）
     // =========================================================================
-    (function registerDynamicPwaManifest() {
-      try {
-        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><path d="M96 176h224v144H96zM320 224h64l32 48v48h-96z" fill="#2563eb"/><circle cx="160" cy="344" r="36" fill="#f8fafc"/><circle cx="368" cy="344" r="36" fill="#f8fafc"/></svg>`;
-        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
-        const manifest = {
-          name: '商用車業務個人管理系統 CRM',
-          short_name: '商用車CRM',
-          start_url: location.href,
-          display: 'standalone',
-          background_color: '#f1f5f9',
-          theme_color: '#0f172a',
-          icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }]
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-        const link = document.createElement('link');
-        link.rel = 'manifest';
-        link.href = URL.createObjectURL(blob);
-        document.head.appendChild(link);
-      } catch (e) {}
-    })();
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
 
     // =========================================================================
     // 2. 台灣時區 (Asia/Taipei) 日期時間工具與系統常數
