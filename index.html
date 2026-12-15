@@ -403,6 +403,22 @@
           { id: 'it3', label: '強制險＋乙式車體險＋竊盜', active: true },
           { id: 'it4', label: '強制險＋丙式車體險', active: true },
           { id: 'it5', label: '營業貨運運送人責任險', active: true }
+        ],
+        case_extra_accessory: [
+          { id: 'ea1', label: '貨斗護欄', active: true },
+          { id: 'ea2', label: '後尾門', active: true },
+          { id: 'ea3', label: '行車記錄器', active: true },
+          { id: 'ea4', label: '倒車雷達／影像', active: true },
+          { id: 'ea5', label: '貨斗內襯', active: true },
+          { id: 'ea6', label: '遮雨帆布', active: true },
+          { id: 'ea7', label: '車身貼膜／彩繪', active: true }
+        ],
+        case_extra_service: [
+          { id: 'es1', label: '新領牌', active: true },
+          { id: 'es2', label: '新車檢驗', active: true },
+          { id: 'es3', label: '過戶', active: true },
+          { id: 'es4', label: '規費／稅金', active: true },
+          { id: 'es5', label: '代辦服務費', active: true }
         ]
       };
     }
@@ -753,7 +769,10 @@
         const raw = localStorage.getItem(DEMO_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.customers && parsed.customOptions) return parsed;
+          if (parsed && parsed.customers && parsed.customOptions) {
+            parsed.customOptions = { ...getDefaultCustomOptions(), ...parsed.customOptions };
+            return parsed;
+          }
         }
       } catch (e) {}
       const initial = buildDemoDataset();
@@ -2014,7 +2033,39 @@
                 <span>預計交車：${sc.expectedDeliveryDate || '未定'}</span>
                 ${sc.actualDeliveryDate ? `<span>實際交車：<strong class="text-emerald-700">${sc.actualDeliveryDate}</strong></span>` : ''}
               </div>
-              ${(sc.extraItems || []).length ? `<div class="text-[11px] text-slate-500 mt-1">加購：${sc.extraItems.map(it => `${escapeHtml(it.type)}・${escapeHtml(it.name || '未命名')} NT$ ${Number(it.price || 0).toLocaleString()}`).join('、')}</div>` : ''}
+              ${(sc.extraItems || []).length ? (() => {
+                const t = getCaseTotals(sc);
+                const money = n => Number(n || 0).toLocaleString();
+                return `
+                <div class="mt-2 overflow-x-auto">
+                  <table class="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
+                    <thead class="bg-slate-100 text-slate-600">
+                      <tr><th class="text-left px-2 py-1.5 font-semibold">加購項目</th><th class="text-right px-2 py-1.5 font-semibold">成本</th><th class="text-right px-2 py-1.5 font-semibold">售價</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      ${sc.extraItems.map(it => `
+                        <tr>
+                          <td class="px-2 py-1.5 text-slate-700"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 mr-1">${escapeHtml(it.type || '')}</span>${escapeHtml(it.name || '未命名')}</td>
+                          <td class="px-2 py-1.5 text-right text-slate-500">${money(it.cost)}</td>
+                          <td class="px-2 py-1.5 text-right text-slate-800">${money(it.price)}</td>
+                        </tr>`).join('')}
+                      <tr class="bg-slate-50 font-semibold">
+                        <td class="px-2 py-1.5 text-slate-700">加購合計</td>
+                        <td class="px-2 py-1.5 text-right text-slate-600">${money(t.extraCost)}</td>
+                        <td class="px-2 py-1.5 text-right text-slate-800">${money(t.extraPrice)}</td>
+                      </tr>
+                      <tr>
+                        <td class="px-2 py-1.5 text-slate-600" colspan="2">車輛成交金額</td>
+                        <td class="px-2 py-1.5 text-right text-slate-800">${money(sc.dealAmount)}</td>
+                      </tr>
+                      <tr class="bg-indigo-50 font-bold text-indigo-800">
+                        <td class="px-2 py-1.5" colspan="2">加總應收金額</td>
+                        <td class="px-2 py-1.5 text-right">NT$ ${money(t.receivable)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>`;
+              })() : ''}
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5">
@@ -2700,25 +2751,78 @@
         </div>`;
     }
 
+    const CASE_EXTRA_CUSTOM = '__custom__';
+
+    function getCaseExtraOptionLabels(type) {
+      const key = type === '配件' ? 'case_extra_accessory' : type === '監理服務' ? 'case_extra_service' : '';
+      if (!key) return [];
+      const list = (state.customOptions && state.customOptions[key]) || getDefaultCustomOptions()[key] || [];
+      return list.filter(o => o.active).map(o => o.label);
+    }
+
+    // 依類別重建「項目名稱」下拉選單
+    function fillCaseExtraNameSelect(row, type, currentName = '') {
+      const sel = row.querySelector('.ce-name-sel');
+      const custom = row.querySelector('.ce-name-custom');
+      const labels = getCaseExtraOptionLabels(type);
+      const isFreeType = type === '其他';
+      const inList = labels.includes(currentName);
+      const useCustom = isFreeType || (currentName && !inList);
+
+      sel.innerHTML = `<option value="">請選擇項目</option>` +
+        labels.map(l => `<option value="${escapeHtml(l)}" ${l === currentName ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('') +
+        `<option value="${CASE_EXTRA_CUSTOM}" ${useCustom && !isFreeType ? 'selected' : ''}>其他（自行輸入）</option>`;
+
+      sel.classList.toggle('hidden', isFreeType);
+      custom.classList.toggle('hidden', !useCustom);
+      custom.value = useCustom ? currentName : '';
+    }
+
+    function onCaseExtraTypeChange(el, prefix) {
+      const row = el.closest('.case-extra-row');
+      fillCaseExtraNameSelect(row, el.value, '');
+      recalcCaseTotals(prefix);
+    }
+
+    function onCaseExtraNameChange(el, prefix) {
+      const row = el.closest('.case-extra-row');
+      const custom = row.querySelector('.ce-name-custom');
+      const showCustom = el.value === CASE_EXTRA_CUSTOM;
+      custom.classList.toggle('hidden', !showCustom);
+      if (!showCustom) custom.value = '';
+      recalcCaseTotals(prefix);
+    }
+
+    function getCaseExtraRowName(row) {
+      const type = row.querySelector('.ce-type').value;
+      const selVal = row.querySelector('.ce-name-sel').value;
+      const customVal = row.querySelector('.ce-name-custom').value.trim();
+      if (type === '其他' || selVal === CASE_EXTRA_CUSTOM) return customVal;
+      return selVal;
+    }
+
     function appendCaseExtraRow(prefix, preset = null) {
       const container = document.getElementById(prefix + '_extraRows');
       if (!container) return;
       const types = ['配件', '監理服務', '其他'];
+      const type = types.includes(preset?.type) ? preset.type : '配件';
       const div = document.createElement('div');
       div.className = 'case-extra-row p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5';
       div.innerHTML = `
         <div class="grid grid-cols-5 gap-1.5 text-xs">
-          <select class="ce-type col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 bg-white">
-            ${types.map(t => `<option value="${t}" ${preset?.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+          <select class="ce-type col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 bg-white" onchange="onCaseExtraTypeChange(this, '${prefix}')">
+            ${types.map(t => `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`).join('')}
           </select>
-          <input class="ce-name col-span-3 px-2 py-1.5 rounded-lg border border-slate-300" placeholder="項目名稱（例：貨斗護欄、過戶）" value="${escapeHtml(preset?.name || '')}" />
+          <select class="ce-name-sel col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 bg-white" onchange="onCaseExtraNameChange(this, '${prefix}')"></select>
         </div>
+        <input class="ce-name-custom hidden w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" placeholder="請輸入項目名稱" />
         <div class="grid grid-cols-5 gap-1.5 text-xs items-center">
           <input type="number" min="0" class="ce-cost col-span-2 px-2 py-1.5 rounded-lg border border-slate-300" placeholder="成本" value="${preset?.cost ?? ''}" />
           <input type="number" min="0" class="ce-price col-span-2 px-2 py-1.5 rounded-lg border border-slate-300" placeholder="末端售價" value="${preset?.price ?? ''}" />
           <button type="button" onclick="this.closest('.case-extra-row').remove(); recalcCaseTotals('${prefix}')" class="text-rose-600 hover:underline">移除</button>
         </div>`;
       container.appendChild(div);
+      fillCaseExtraNameSelect(div, type, preset?.name || '');
       recalcCaseTotals(prefix);
     }
 
@@ -2726,7 +2830,7 @@
       return [...document.querySelectorAll(`#${prefix}_extraRows .case-extra-row`)].map((row, i) => ({
         id: 'ext_' + Date.now() + '_' + i,
         type: row.querySelector('.ce-type').value,
-        name: row.querySelector('.ce-name').value.trim(),
+        name: getCaseExtraRowName(row),
         cost: Number(row.querySelector('.ce-cost').value || 0),
         price: Number(row.querySelector('.ce-price').value || 0)
       })).filter(it => it.name || it.cost || it.price);
@@ -4268,7 +4372,9 @@
         ['vehicle_color', '車輛顏色'],
         ['case_stage', '成交作業進度'],
         ['insurer', '產險公司'],
-        ['insurance_type', '保險種類']
+        ['insurance_type', '保險種類'],
+        ['case_extra_accessory', '成交配件項目'],
+        ['case_extra_service', '成交監理服務項目']
       ];
       const items = state.customOptions[ui.activeOptionCategory] || [];
 
