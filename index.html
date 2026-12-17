@@ -1254,7 +1254,7 @@
                     <p class="text-xs text-slate-600 mt-0.5 truncate">${escapeHtml(c.nextFollowUpNote || '定期追蹤聯絡')}</p>
                     <div class="text-[11px] text-slate-400 mt-0.5 flex items-center gap-3">
                       <span>聯絡人：${escapeHtml(c.contactName)}</span>
-                      <a href="tel:${escapeHtml(c.phone)}" class="text-blue-600 font-medium hover:underline">${escapeHtml(c.phone)}</a>
+                      ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="text-blue-600 font-medium hover:underline">${escapeHtml(c.phone)}</a>` : ''}
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
@@ -1374,8 +1374,9 @@
         return (
           c.companyName.toLowerCase().includes(q) ||
           (c.taxId || '').toLowerCase().includes(q) ||
-          c.contactName.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q)
+          (c.contactName || '').toLowerCase().includes(q) ||
+          (c.ownerName || '').toLowerCase().includes(q) ||
+          (c.phone || '').toLowerCase().includes(q)
         );
       });
 
@@ -1442,6 +1443,7 @@
                     </div>
                     <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
                       <span>統編：${formatTaxId(c.taxId)}</span>
+                      ${c.ownerName ? `<span>負責人：${escapeHtml(c.ownerName)}</span>` : ''}
                       <span>聯絡人：${escapeHtml(c.contactName)}</span>
                       <span>最後接觸：${escapeHtml(c.lastContactAt || '無')}</span>
                     </div>
@@ -1462,9 +1464,9 @@
 
                 <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div class="flex items-center gap-3">
-                    <a href="tel:${escapeHtml(c.phone)}" class="inline-flex items-center gap-1 text-blue-600 font-semibold hover:underline">
+                    ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="inline-flex items-center gap-1 text-blue-600 font-semibold hover:underline">
                       <i data-lucide="phone-call" class="w-3.5 h-3.5"></i> ${escapeHtml(c.phone)}
-                    </a>
+                    </a>` : `<span class="text-slate-400">未填電話</span>`}
                     <a href="${mapUrl}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 text-slate-600 hover:text-blue-600 truncate max-w-[200px] sm:max-w-xs">
                       <i data-lucide="map-pin" class="w-3.5 h-3.5 text-rose-500 shrink-0"></i>
                       <span class="truncate">${escapeHtml(c.address)}</span>
@@ -1554,9 +1556,9 @@
                       <div class="text-xs text-slate-500 mt-0.5">市話：${escapeHtml(ct.phone)} ${ct.mobile ? `・手機：${escapeHtml(ct.mobile)}` : ''}</div>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
-                      <a href="tel:${escapeHtml(ct.mobile || ct.phone)}" class="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100">
+                      ${(ct.mobile || ct.phone) ? `<a href="tel:${escapeHtml(ct.mobile || ct.phone)}" class="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100">
                         <i data-lucide="phone" class="w-4 h-4"></i>
-                      </a>
+                      </a>` : ''}
                       <button onclick="openContactForm('${c.id}', '${ct.id}')" class="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-medium">編輯</button>
                       <button onclick="deleteContact('${ct.id}')" class="px-2 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-medium">刪除</button>
                     </div>
@@ -1712,9 +1714,9 @@
               <i data-lucide="arrow-left" class="w-4 h-4"></i> 返回客戶列表
             </button>
             <div class="flex items-center gap-1.5">
-              <a href="tel:${escapeHtml(c.phone)}" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold flex items-center gap-1">
+              ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold flex items-center gap-1">
                 <i data-lucide="phone" class="w-3.5 h-3.5"></i> 撥號
-              </a>
+              </a>` : ''}
               <button onclick="openVisitForm('${c.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">+ 拜訪</button>
             </div>
           </div>
@@ -2320,7 +2322,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">統一編號／身分證字號</label>
-              <input id="f_taxId" value="${escapeHtml(existing?.taxId || '')}" placeholder="8 碼統一編號" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <input id="f_taxId" value="${escapeHtml(existing?.taxId || '')}" placeholder="8 碼統一編號" oninput="onTaxIdInput(this)" inputmode="numeric" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">客戶分類</label>
@@ -2329,14 +2331,19 @@
               </select>
             </div>
           </div>
+          <div id="f_taxLookupStatus" class="hidden text-xs rounded-xl px-3 py-2"></div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 block mb-1">負責人</label>
+            <input id="f_ownerName" value="${escapeHtml(existing?.ownerName || '')}" placeholder="公司登記負責人（輸入統編可自動帶入）" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-xs font-semibold text-slate-600 block mb-1">主要聯絡人姓名 *</label>
               <input id="f_contactName" required value="${escapeHtml(existing?.contactName || '')}" placeholder="例：陳經理" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
-              <label class="text-xs font-semibold text-slate-600 block mb-1">聯絡電話 *</label>
-              <input id="f_phone" required value="${escapeHtml(existing?.phone || '')}" placeholder="例：03-361-8899" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <label class="text-xs font-semibold text-slate-600 block mb-1">聯絡電話（非必填）</label>
+              <input id="f_phone" value="${escapeHtml(existing?.phone || '')}" placeholder="例：03-361-8899" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
           </div>
           <div>
@@ -2371,11 +2378,107 @@
       openModal('formModal');
     }
 
+    // ===== 統編查詢：經濟部商工登記公示資料（政府資料開放平臺，免費） =====
+    const GCIS_API = 'https://data.gcis.nat.gov.tw/od/data/api/';
+    const GCIS_COMPANY_ID = '5F64D864-61CB-4D0D-8AD9-492047CC1EA6';   // 公司登記基本資料（依統編）
+    const GCIS_BUSINESS_ID = '7E6AFA72-AD6A-46D3-8681-ED77951D912D';  // 商業登記基本資料（依統編）
+    // 若瀏覽器擋住政府 API（CORS），把 Cloudflare Worker 網址貼在這裡，例：'https://gcis-proxy.你的帳號.workers.dev'
+    const GCIS_PROXY_URL = 'https://taiwan-gov-proxy.ko78711.workers.dev';
+    let taxLookupSeq = 0;
+    let taxLookupResult = null;
+
+    async function gcisQuery(apiId, field, taxId) {
+      const filter = encodeURIComponent(`${field} eq ${taxId}`);
+      const res = await fetch(`${GCIS_API}${apiId}?$format=json&$filter=${filter}&$skip=0&$top=1`);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = (await res.text()).trim();
+      if (!text) return null; // 查無資料時 API 會回傳空內容
+      const arr = JSON.parse(text);
+      return Array.isArray(arr) && arr.length ? arr[0] : null;
+    }
+
+    async function lookupTaxId(taxId) {
+      if (GCIS_PROXY_URL) {
+        const res = await fetch(`${GCIS_PROXY_URL}?taxId=${encodeURIComponent(taxId)}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        return data && data.found ? data : null;
+      }
+      const co = await gcisQuery(GCIS_COMPANY_ID, 'Business_Accounting_NO', taxId);
+      if (co) return { kind: '公司登記', name: co.Company_Name || '', owner: co.Responsible_Name || '', address: co.Company_Location || '', status: co.Company_Status_Desc || '' };
+      const biz = await gcisQuery(GCIS_BUSINESS_ID, 'President_No', taxId);
+      if (biz) return { kind: '商業登記', name: biz.Business_Name || '', owner: biz.Responsible_Name || '', address: biz.Business_Address || '', status: biz.Business_Current_Status_Desc || '' };
+      return null;
+    }
+
+    function setTaxLookupStatus(html, tone) {
+      const box = document.getElementById('f_taxLookupStatus');
+      if (!box) return;
+      if (!html) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      const tones = {
+        info: 'bg-slate-50 border border-slate-200 text-slate-600',
+        ok: 'bg-emerald-50 border border-emerald-200 text-emerald-800',
+        warn: 'bg-amber-50 border border-amber-200 text-amber-800',
+        error: 'bg-rose-50 border border-rose-200 text-rose-700'
+      };
+      box.className = 'text-xs rounded-xl px-3 py-2 ' + (tones[tone] || tones.info);
+      box.innerHTML = html;
+    }
+
+    async function onTaxIdInput(el) {
+      const taxId = el.value.trim();
+      const seq = ++taxLookupSeq;
+      taxLookupResult = null;
+      if (!/^\d{8}$/.test(taxId)) { setTaxLookupStatus(''); return; }
+
+      setTaxLookupStatus('查詢登記資料中…', 'info');
+      try {
+        const r = await lookupTaxId(taxId);
+        if (seq !== taxLookupSeq) return; // 已輸入新的統編，捨棄舊結果
+        if (!r) { setTaxLookupStatus('查無此統編的公司或商業登記資料，請手動填寫。', 'warn'); return; }
+        taxLookupResult = r;
+
+        // 只自動帶入「目前空白」的欄位，避免蓋掉已輸入的內容
+        const fill = (id, val) => { const f = document.getElementById(id); if (f && val && !f.value.trim()) f.value = val; };
+        fill('f_companyName', r.name);
+        fill('f_ownerName', r.owner);
+        fill('f_address', r.address);
+
+        const inactive = /解散|廢止|撤銷|停業|歇業|破產|清算|撤回/.test(r.status);
+        const differs = ['f_companyName', 'f_ownerName', 'f_address'].some((id, i) => {
+          const v = [r.name, r.owner, r.address][i];
+          const f = document.getElementById(id);
+          return v && f && f.value.trim() !== v;
+        });
+        setTaxLookupStatus(`
+          <div class="font-semibold">${inactive ? '⚠ ' : '✔ '}${escapeHtml(r.kind)}：${escapeHtml(r.name)}${r.status ? `（${escapeHtml(r.status)}）` : ''}</div>
+          <div class="mt-0.5">負責人：${escapeHtml(r.owner || '—')}</div>
+          <div>地址：${escapeHtml(r.address || '—')}</div>
+          ${inactive ? '<div class="mt-0.5 font-semibold">此登記現況異常，請確認客戶是否仍在營運。</div>' : ''}
+          ${differs ? '<button type="button" onclick="applyTaxLookup()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-white border border-current font-semibold">以登記資料覆蓋上方欄位</button>' : ''}
+        `, inactive ? 'warn' : 'ok');
+      } catch (err) {
+        if (seq !== taxLookupSeq) return;
+        setTaxLookupStatus('無法連線查詢統編資料（可能是網路問題或被瀏覽器阻擋），請手動填寫。', 'error');
+      }
+    }
+
+    function applyTaxLookup() {
+      const r = taxLookupResult;
+      if (!r) return;
+      const set = (id, val) => { const f = document.getElementById(id); if (f && val) f.value = val; };
+      set('f_companyName', r.name);
+      set('f_ownerName', r.owner);
+      set('f_address', r.address);
+      showToast('已帶入登記資料');
+    }
+
     async function submitCustomerForm(e, editId) {
       e.preventDefault();
       const companyName = document.getElementById('f_companyName').value.trim();
       const taxId = document.getElementById('f_taxId').value.trim();
       const tier = document.getElementById('f_tier').value;
+      const ownerName = document.getElementById('f_ownerName').value.trim();
       const contactName = document.getElementById('f_contactName').value.trim();
       const phone = document.getElementById('f_phone').value.trim();
       const address = document.getElementById('f_address').value.trim();
@@ -2395,7 +2498,7 @@
       if (editId) {
         const target = state.customers.find(c => c.id === editId);
         if (target) {
-          Object.assign(target, { companyName, taxId, tier, contactName, phone, address, tags: selectedTags, notes });
+          Object.assign(target, { companyName, taxId, tier, ownerName, contactName, phone, address, tags: selectedTags, notes });
           await persistDocument('customers', target);
 
           // 同步「主要聯絡人」：客戶基本資料的聯絡人／電話變更時，聯絡人清單一併更新
@@ -2422,6 +2525,7 @@
           id: newId,
           companyName,
           taxId,
+          ownerName,
           contactName,
           phone,
           address,
@@ -2472,7 +2576,7 @@
             <div><label class="text-xs font-semibold text-slate-600 block mb-1">職稱</label><input id="fc_title" value="${escapeHtml(ct?.title || '')}" placeholder="例：車隊隊長 / 會計" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
-            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話 *</label><input id="fc_phone" required value="${escapeHtml(ct?.phone || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="text-xs font-semibold text-slate-600 block mb-1">公司電話（非必填）</label><input id="fc_phone" value="${escapeHtml(ct?.phone || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
             <div><label class="text-xs font-semibold text-slate-600 block mb-1">行動電話</label><input id="fc_mobile" value="${escapeHtml(ct?.mobile || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
           </div>
           <label class="flex items-center gap-2 text-xs text-slate-700">
@@ -4531,9 +4635,9 @@
 
     function buildTableMatrix(tableKey) {
       if (tableKey === 'customers') {
-        const rows = [['客戶編號', '公司名稱', '統一編號', '聯絡人', '電話', '地址', '分類', '最後接觸時間']];
+        const rows = [['客戶編號', '公司名稱', '統一編號', '負責人', '聯絡人', '電話', '地址', '分類', '最後接觸時間']];
         state.customers.filter(c => !c.isDeleted).forEach(c => {
-          rows.push([c.id, c.companyName, c.taxId, c.contactName, c.phone, c.address, c.tier, c.lastContactAt]);
+          rows.push([c.id, c.companyName, c.taxId, c.ownerName || '', c.contactName, c.phone, c.address, c.tier, c.lastContactAt]);
         });
         return rows;
       }
